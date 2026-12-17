@@ -1,0 +1,6 @@
+{
+  "name": "Salão Mágico — Estúdio de Transformação de Boneca",
+  "description": "Estúdio interativo de maquiagem, penteados, roupas e exportação MP4 9:16 para YouTube Shorts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
