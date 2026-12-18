@@ -8,7 +8,6 @@ export const CharacterEngine = {
     c: CanvasRenderingContext2D,
     col: { base: string; light: string; shade: string }
   ) {
-    // Silhueta contínua: pescoço -> trapézio -> ombros -> tronco superior
     const sg = c.createLinearGradient(0, 1012, 0, 1420);
     sg.addColorStop(0, col.shade);
     sg.addColorStop(0.18, col.base);
@@ -19,7 +18,6 @@ export const CharacterEngine = {
     c.fillStyle = sg;
     c.beginPath();
     c.moveTo(494, 1012);
-    // lado direito do pescoço e ombro
     c.lineTo(586, 1012);
     c.bezierCurveTo(582, 1064, 582, 1096, 594, 1122);
     c.bezierCurveTo(610, 1152, 650, 1160, 684, 1172);
@@ -37,12 +35,10 @@ export const CharacterEngine = {
     c.closePath();
     c.fill();
 
-    // Sombra suave sob o queixo (encaixe cabeça-pescoço)
     c.fillStyle = rgba(col.shade, 0.5);
     ell(c, 540, 1046, 48, 21);
     c.fill();
 
-    // Sombreamento sutil nas laterais do pescoço e clavícula
     c.strokeStyle = rgba(col.shade, 0.32);
     c.lineWidth = 4;
     c.lineCap = 'round';
@@ -55,7 +51,6 @@ export const CharacterEngine = {
     c.quadraticCurveTo(574, 1170, 554, 1164);
     c.stroke();
 
-    // Brilho sutil na clavícula e ombros
     c.fillStyle = rgba('#ffffff', 0.18);
     ell(c, 482, 1154, 24, 6);
     c.fill();
@@ -71,15 +66,22 @@ export const CharacterEngine = {
     const morph = st.outfitMorph;
     const pose = st.pose;
 
-    // 1. Pescoço + ombros + tronco superior contínuo
     this.drawNeckAndTorso(c, col);
 
-    // 2. Braços (atrás das mangas dos looks, mas ligados suavemente nos ombros)
+    // Perninhas sutis na base quando usa saia curta/praia/sapatos
+    c.save();
+    c.fillStyle = col.base;
+    rr(c, 470, 1520, 46, 260, 22);
+    c.fill();
+    rr(c, 564, 1520, 46, 260, 22);
+    c.fill();
+    c.restore();
+
+    // Braços
     c.save();
     c.strokeStyle = col.base;
     c.lineCap = 'round';
     c.lineWidth = 42;
-    // braço esquerdo
     c.beginPath();
     c.moveTo(404, 1190);
     c.quadraticCurveTo(368, 1310, 392, 1428);
@@ -88,7 +90,6 @@ export const CharacterEngine = {
     ell(c, 392, 1436, 27, 27);
     c.fill();
 
-    // braço direito (anima no aceno final)
     c.save();
     c.translate(676, 1190);
     c.rotate(-pose * 1.85);
@@ -114,18 +115,15 @@ export const CharacterEngine = {
     c.restore();
     c.restore();
 
-    // 3. Roupas (com transição suave)
     if (morph < 1 && prev) this.drawOutfit(c, prev, st, t, 1 - morph);
     this.drawOutfit(c, outfit, st, t, morph < 1 ? morph : 1);
 
-    // 4. Pulseira acompanha o punho direito na rotação
     const pulP = st.accMap.pulseira || 0;
     if (pulP > 0.05) {
       c.save();
       c.globalAlpha *= Math.min(1, pulP * 2);
       c.translate(676, 1190);
       c.rotate(-pose * 1.85);
-      // volta para as coordenadas originais do punho (688, 1408) -> relativo a (676, 1190) é (12, 218)
       c.translate(-676, -1190);
       AccessoryLibrary.draw(c, 'pulseira', t, 1);
       c.restore();
@@ -159,20 +157,14 @@ export const CharacterEngine = {
       c.fillStyle = fill;
       c.fill();
     };
-    const drawSleevePair = (
-      colr: string | CanvasGradient,
-      len: number,
-      width: number
-    ) => {
+    const drawSleevePair = (colr: string | CanvasGradient, len: number, width: number) => {
       c.strokeStyle = colr;
       c.lineCap = 'round';
       c.lineWidth = width;
-      // manga esquerda
       c.beginPath();
       c.moveTo(404, 1188);
       c.quadraticCurveTo(378, 1188 + len * 0.5, 384, 1188 + len);
       c.stroke();
-      // manga direita acompanha o braço
       c.save();
       c.translate(676, 1190);
       c.rotate(-pose * 1.85);
@@ -190,7 +182,6 @@ export const CharacterEngine = {
         g.addColorStop(1, '#c9aef2');
         drawSleevePair('#d9c2fa', 138, 48);
         bodice(g, 190, 1500, 74);
-        // gola V do roupão
         c.strokeStyle = '#ffffff';
         c.lineWidth = 10;
         c.lineCap = 'round';
@@ -219,22 +210,194 @@ export const CharacterEngine = {
         c.fill();
         break;
       }
-      case 'fashion': {
-        bodice('#ffffff', 150, 1360);
-        c.fillStyle = '#ff5fa2';
-        starPath(c, 540, 1262, 30);
-        c.fill();
-        for (let i = 0; i < 3; i++) {
-          c.fillStyle = rgba('#b98fff', 0.4 + i * 0.12);
-          c.beginPath();
-          c.moveTo(456 - i * 8, 1340 + i * 10);
-          c.quadraticCurveTo(540, 1380 + i * 10, 624 + i * 8, 1340 + i * 10);
-          c.lineTo(668 + i * 22, 1540 + i * 22);
-          c.quadraticCurveTo(540, 1580 + i * 24, 412 - i * 22, 1540 + i * 22);
-          c.closePath();
+      case 'pijama': {
+        drawSleevePair('#bde0fe', 170, 46);
+        bodice('#cde8ff', 140, 1370, 42);
+        // nuvens e estrelinhas no pijama
+        for (let i = 0; i < 6; i++) {
+          const px = 450 + (i % 3) * 90;
+          const py = 1230 + Math.floor(i / 3) * 80;
+          c.fillStyle = '#ffffff';
+          ell(c, px, py, 18, 12);
+          c.fill();
+          c.fillStyle = '#ffc94d';
+          starPath(c, px + 30, py - 10, 8);
           c.fill();
         }
-        sparkle(400, 1360, 280, 190, 14, 55);
+        // calça do pijama
+        c.fillStyle = '#a2d2ff';
+        rr(c, 454, 1350, 78, 330, 24);
+        c.fill();
+        rr(c, 548, 1350, 78, 330, 24);
+        c.fill();
+        c.fillStyle = '#ff8fc7';
+        rr(c, 452, 1344, 176, 18, 9);
+        c.fill();
+        break;
+      }
+      case 'praia': {
+        // top cropped tropical + pareô/saia
+        c.fillStyle = '#ff6f61';
+        rr(c, 444, 1200, 192, 68, 28);
+        c.fill();
+        c.strokeStyle = '#ff6f61';
+        c.lineWidth = 10;
+        c.beginPath();
+        c.moveTo(466, 1166);
+        c.lineTo(476, 1210);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(614, 1166);
+        c.lineTo(604, 1210);
+        c.stroke();
+        c.fillStyle = '#ffc94d';
+        starPath(c, 540, 1232, 16);
+        c.fill();
+        // saia pareô turquesa fluida
+        const g = c.createLinearGradient(0, 1320, 0, 1580);
+        g.addColorStop(0, '#4fd8b8');
+        g.addColorStop(1, '#3f8fd6');
+        c.fillStyle = g;
+        c.beginPath();
+        c.moveTo(454, 1324);
+        c.lineTo(626, 1324);
+        c.lineTo(698, 1560);
+        c.quadraticCurveTo(540, 1610, 382, 1540);
+        c.closePath();
+        c.fill();
+        // flor de hibisco na cintura
+        c.fillStyle = '#ff5fa2';
+        for (let k = 0; k < 5; k++) {
+          const a = (k / 5) * Math.PI * 2;
+          ell(c, 474 + Math.cos(a) * 14, 1344 + Math.sin(a) * 14, 10, 10);
+          c.fill();
+        }
+        c.fillStyle = '#fff3c4';
+        ell(c, 474, 1344, 6, 6);
+        c.fill();
+        break;
+      }
+      case 'escolaMagia': {
+        drawSleevePair('#2b194d', 180, 48);
+        bodice('#ffffff', 130, 1330, 48);
+        // capa/toga mágica aberta
+        c.fillStyle = '#2b194d';
+        c.beginPath();
+        c.moveTo(402, 1164);
+        c.lineTo(494, 1196);
+        c.lineTo(466, 1640);
+        c.lineTo(356, 1610);
+        c.closePath();
+        c.fill();
+        c.beginPath();
+        c.moveTo(678, 1164);
+        c.lineTo(586, 1196);
+        c.lineTo(614, 1640);
+        c.lineTo(724, 1610);
+        c.closePath();
+        c.fill();
+        // gravata listrada dourado e roxo
+        c.fillStyle = '#7b2cbf';
+        c.beginPath();
+        c.moveTo(526, 1200);
+        c.lineTo(554, 1200);
+        c.lineTo(548, 1310);
+        c.lineTo(540, 1326);
+        c.lineTo(532, 1310);
+        c.closePath();
+        c.fill();
+        // saia plissada
+        c.fillStyle = '#4a2575';
+        c.beginPath();
+        c.moveTo(456, 1330);
+        c.lineTo(624, 1330);
+        c.lineTo(676, 1528);
+        c.quadraticCurveTo(540, 1560, 404, 1528);
+        c.closePath();
+        c.fill();
+        c.fillStyle = '#ffc94d';
+        starPath(c, 424, 1480, 14);
+        c.fill();
+        starPath(c, 656, 1480, 14);
+        c.fill();
+        break;
+      }
+      case 'natal': {
+        drawSleevePair('#d62839', 150, 46);
+        const g = c.createLinearGradient(0, 1160, 0, 1680);
+        g.addColorStop(0, '#e63946');
+        g.addColorStop(1, '#a4161a');
+        bodice(g, 240, 1650);
+        // gola e barra de pelúcia branca
+        c.fillStyle = '#ffffff';
+        rr(c, 444, 1162, 192, 26, 13);
+        c.fill();
+        rr(c, 294, 1630, 492, 34, 17);
+        c.fill();
+        // cinto dourado
+        c.fillStyle = '#ffc94d';
+        rr(c, 452, 1318, 176, 22, 10);
+        c.fill();
+        c.fillStyle = '#2fbf8f';
+        heartPath(c, 540, 1318, 14);
+        c.fill();
+        sparkle(330, 1260, 420, 340, 20, 17);
+        break;
+      }
+      case 'arcoiris': {
+        bodice('#ffffff', 140, 1340);
+        c.fillStyle = '#ff5fa2';
+        heartPath(c, 540, 1226, 22);
+        c.fill();
+        const tiers: [string, number, number, number][] = [
+          ['#ff5fa2', 1340, 1440, 180],
+          ['#ff9d2e', 1430, 1530, 220],
+          ['#4fd8b8', 1520, 1620, 258],
+          ['#8f5fe8', 1610, 1706, 292],
+        ];
+        tiers.forEach(([colr, y0, y1, w]) => {
+          c.fillStyle = colr;
+          c.beginPath();
+          c.moveTo(540 - w * 0.8, y0);
+          c.quadraticCurveTo(540, y0 + 36, 540 + w * 0.8, y0);
+          c.lineTo(540 + w, y1);
+          for (let i = 0; i < 5; i++) {
+            const x1 = 540 + w - ((i + 0.5) * 2 * w) / 5;
+            const x2 = 540 + w - ((i + 1) * 2 * w) / 5;
+            c.quadraticCurveTo(x1, y1 + 26, x2, y1);
+          }
+          c.closePath();
+          c.fill();
+        });
+        sparkle(340, 1340, 400, 340, 18, 91);
+        break;
+      }
+      case 'galaxia': {
+        const g = c.createLinearGradient(0, 1160, 0, 1760);
+        g.addColorStop(0, '#1d0f4a');
+        g.addColorStop(0.5, '#4b2991');
+        g.addColorStop(1, '#12082e');
+        c.beginPath();
+        c.moveTo(404, 1178);
+        c.quadraticCurveTo(540, 1228, 676, 1178);
+        c.bezierCurveTo(656, 1280, 636, 1316, 626, 1340);
+        c.bezierCurveTo(730, 1470, 780, 1620, 796, 1756);
+        c.quadraticCurveTo(540, 1796, 284, 1756);
+        c.bezierCurveTo(300, 1620, 350, 1470, 454, 1340);
+        c.bezierCurveTo(444, 1316, 424, 1280, 404, 1178);
+        c.closePath();
+        c.fillStyle = g;
+        c.fill();
+        for (let i = 0; i < 28; i++) {
+          const sx = 330 + h2(i, 61) * 420;
+          const sy = 1230 + h2(i, 67) * 490;
+          c.fillStyle = rgba(i % 2 ? '#5fc4ff' : '#ffc94d', 0.55 + 0.45 * Math.abs(Math.sin(t * 2.5 + i)));
+          starPath(c, sx, sy, 3 + h2(i, 71) * 5, 4, 0.4);
+          c.fill();
+        }
+        c.fillStyle = '#5fc4ff';
+        rr(c, 452, 1318, 176, 16, 8);
+        c.fill();
         break;
       }
       case 'jaqueta': {
@@ -268,19 +431,6 @@ export const CharacterEngine = {
         c.quadraticCurveTo(540, 1572, 420, 1540);
         c.closePath();
         c.fill();
-        c.strokeStyle = 'rgba(255,255,255,.5)';
-        c.lineWidth = 3;
-        c.setLineDash([8, 7]);
-        c.beginPath();
-        c.moveTo(470, 1370);
-        c.lineTo(452, 1520);
-        c.stroke();
-        c.setLineDash([]);
-        c.fillStyle = '#ffc94d';
-        ell(c, 496, 1224, 7, 7);
-        c.fill();
-        ell(c, 584, 1224, 7, 7);
-        c.fill();
         break;
       }
       case 'princesa': {
@@ -311,14 +461,6 @@ export const CharacterEngine = {
         c.quadraticCurveTo(540, 1620, 380, 1560);
         c.closePath();
         c.fill();
-        c.fillStyle = 'rgba(255,255,255,.22)';
-        c.beginPath();
-        c.moveTo(380, 1580);
-        c.quadraticCurveTo(540, 1640, 700, 1580);
-        c.lineTo(760, 1720);
-        c.quadraticCurveTo(540, 1786, 320, 1720);
-        c.closePath();
-        c.fill();
         c.fillStyle = '#ffb1d4';
         ell(c, 404, 1184, 46, 34);
         c.fill();
@@ -335,13 +477,11 @@ export const CharacterEngine = {
         g.addColorStop(0, '#5fc4ff');
         g.addColorStop(0.45, '#4fd8b8');
         g.addColorStop(1, '#8f5fe8');
-        // corpete em concha
         c.fillStyle = '#b98fff';
         ell(c, 488, 1224, 52, 42);
         c.fill();
         ell(c, 592, 1224, 52, 42);
         c.fill();
-        // saia sereia ajustada com cauda aberta embaixo
         c.beginPath();
         c.moveTo(454, 1250);
         c.quadraticCurveTo(540, 1272, 626, 1250);
@@ -354,7 +494,6 @@ export const CharacterEngine = {
         c.closePath();
         c.fillStyle = g;
         c.fill();
-        // escamas iridiscentes
         c.strokeStyle = 'rgba(255,255,255,.35)';
         c.lineWidth = 3;
         for (let row = 0; row < 5; row++) {
@@ -372,7 +511,6 @@ export const CharacterEngine = {
         break;
       }
       case 'ballet': {
-        // alças delicadas
         c.strokeStyle = '#ff9dc7';
         c.lineWidth = 14;
         c.beginPath();
@@ -384,7 +522,6 @@ export const CharacterEngine = {
         c.lineTo(604, 1218);
         c.stroke();
         bodice('#ffb1d4', 120, 1340, 54);
-        // tutu em camadas
         [
           ['rgba(255,230,242,.88)', 1340, 210, 1510],
           ['rgba(255,177,212,.85)', 1330, 236, 1480],
@@ -406,41 +543,9 @@ export const CharacterEngine = {
         c.fillStyle = '#ff5fa2';
         rr(c, 452, 1312, 176, 18, 9);
         c.fill();
-        heartPath(c, 540, 1308, 12);
-        c.fill();
-        break;
-      }
-      case 'gala': {
-        const g = c.createLinearGradient(0, 1160, 0, 1760);
-        g.addColorStop(0, '#2a1a5e');
-        g.addColorStop(0.5, '#5f3ba8');
-        g.addColorStop(1, '#1c1240');
-        c.beginPath();
-        c.moveTo(404, 1178);
-        c.quadraticCurveTo(540, 1228, 676, 1178);
-        c.bezierCurveTo(656, 1280, 636, 1316, 626, 1340);
-        c.bezierCurveTo(730, 1470, 780, 1620, 796, 1756);
-        c.quadraticCurveTo(540, 1796, 284, 1756);
-        c.bezierCurveTo(300, 1620, 350, 1470, 454, 1340);
-        c.bezierCurveTo(444, 1316, 424, 1280, 404, 1178);
-        c.closePath();
-        c.fillStyle = g;
-        c.fill();
-        // brilho dourado estelar
-        for (let i = 0; i < 24; i++) {
-          const sx = 330 + h2(i, 61) * 420;
-          const sy = 1230 + h2(i, 67) * 490;
-          c.fillStyle = rgba('#ffc94d', 0.45 + 0.5 * Math.abs(Math.sin(t * 2.5 + i)));
-          starPath(c, sx, sy, 3 + h2(i, 71) * 5, 4, 0.4);
-          c.fill();
-        }
-        c.fillStyle = '#ffc94d';
-        rr(c, 452, 1318, 176, 16, 8);
-        c.fill();
         break;
       }
       case 'kawaii': {
-        // blusa branca com gola marinheiro pastel e saia plissada
         drawSleevePair('#ffffff', 110, 44);
         bodice('#ffffff', 142, 1340, 48);
         c.fillStyle = '#ff8fc7';
@@ -453,7 +558,6 @@ export const CharacterEngine = {
         c.lineTo(476, 1166);
         c.closePath();
         c.fill();
-        // lacinho escolar
         c.fillStyle = '#ff2e88';
         c.beginPath();
         c.moveTo(540, 1226);
@@ -469,7 +573,6 @@ export const CharacterEngine = {
         c.fill();
         ell(c, 540, 1226, 9, 9);
         c.fill();
-        // saia plissada lavanda
         c.fillStyle = '#b98fff';
         c.beginPath();
         c.moveTo(454, 1328);
@@ -478,14 +581,6 @@ export const CharacterEngine = {
         c.quadraticCurveTo(540, 1564, 384, 1528);
         c.closePath();
         c.fill();
-        c.strokeStyle = 'rgba(255,255,255,.55)';
-        c.lineWidth = 4;
-        for (let i = -3; i <= 3; i++) {
-          c.beginPath();
-          c.moveTo(540 + i * 24, 1332);
-          c.lineTo(540 + i * 40, 1536);
-          c.stroke();
-        }
         break;
       }
       case 'fada': {
@@ -494,7 +589,6 @@ export const CharacterEngine = {
         g.addColorStop(0.5, '#58d6a3');
         g.addColorStop(1, '#ff8fc7');
         bodice(g, 190, 1500, 56);
-        // pétalas na saia
         const cols = ['#7fe3c8', '#ff8fc7', '#b98fff', '#58d6a3', '#ffb1d4'];
         for (let i = 0; i < 5; i++) {
           const px = 410 + i * 65;
@@ -511,67 +605,11 @@ export const CharacterEngine = {
         sparkle(360, 1280, 360, 320, 22, 33);
         break;
       }
-      case 'casual': {
-        bodice('#7fe3c8', 150, 1370);
-        c.fillStyle = '#5f8fd6';
-        c.beginPath();
-        c.moveTo(462, 1300);
-        c.lineTo(618, 1300);
-        c.lineTo(662, 1544);
-        c.quadraticCurveTo(540, 1578, 418, 1544);
-        c.closePath();
-        c.fill();
-        c.strokeStyle = '#5f8fd6';
-        c.lineWidth = 14;
-        c.beginPath();
-        c.moveTo(478, 1304);
-        c.lineTo(466, 1172);
-        c.stroke();
-        c.beginPath();
-        c.moveTo(602, 1304);
-        c.lineTo(614, 1172);
-        c.stroke();
-        c.fillStyle = '#4a76b8';
-        rr(c, 506, 1360, 68, 54, 12);
-        c.fill();
-        c.fillStyle = '#ffc94d';
-        ell(c, 480, 1310, 7, 7);
-        c.fill();
-        ell(c, 600, 1310, 7, 7);
-        c.fill();
-        break;
-      }
-      case 'colorida': {
-        bodice('#ffc94d', 140, 1340);
-        const tiers: [string, number, number, number][] = [
-          ['#ff5fa2', 1340, 1440, 180],
-          ['#ff9d2e', 1430, 1530, 220],
-          ['#4fd8b8', 1520, 1620, 258],
-          ['#8f5fe8', 1610, 1706, 292],
-        ];
-        tiers.forEach(([colr, y0, y1, w]) => {
-          c.fillStyle = colr;
-          c.beginPath();
-          c.moveTo(540 - w * 0.8, y0);
-          c.quadraticCurveTo(540, y0 + 36, 540 + w * 0.8, y0);
-          c.lineTo(540 + w, y1);
-          for (let i = 0; i < 5; i++) {
-            const x1 = 540 + w - ((i + 0.5) * 2 * w) / 5;
-            const x2 = 540 + w - ((i + 1) * 2 * w) / 5;
-            c.quadraticCurveTo(x1, y1 + 26, x2, y1);
-          }
-          c.closePath();
-          c.fill();
-        });
-        sparkle(340, 1340, 400, 340, 18, 91);
-        break;
-      }
     }
     c.restore();
   },
 
   draw(c: CanvasRenderingContext2D, st: DollRenderState, t: number) {
-    // Asas de fada atrás do cabelo e corpo
     const wingAcc = st.accessories.find((a) => a.id === 'asaFada');
     if (wingAcc && wingAcc.p > 0.02) {
       const s = Math.min(1, wingAcc.p * 1.6);
@@ -583,7 +621,6 @@ export const CharacterEngine = {
       c.restore();
     }
 
-    // Cabelo de trás
     const morph = st.hairMorph;
     if (morph < 1 && st.hairPrev) {
       c.save();
@@ -596,15 +633,14 @@ export const CharacterEngine = {
     HairEngine.drawBack(c, st, t);
     c.restore();
 
-    // Pescoço, ombros, tronco, braços, roupa e pulseira
     this.drawBody(c, st, t);
 
-    // Cabeça com movimento suave ancorado no pivô do pescoço
     c.save();
     c.translate(540, 1044);
     c.rotate(st.headTilt);
     c.translate(-540, -1044);
     c.translate(0, st.headNod);
+    FaceEngine.drawTraitBack(c, st);
     FaceEngine.drawHead(c, st, t);
     c.save();
     c.globalAlpha = morph < 1 ? morph : 1;
@@ -616,10 +652,15 @@ export const CharacterEngine = {
       HairEngine.drawFront(c, { ...st, hairStyle: st.hairPrev }, t);
       c.restore();
     }
+    FaceEngine.drawTraitFront(c, st, t);
 
-    // Acessórios na cabeça/rosto
     for (const a of st.accessories) {
-      if (['colar', 'pulseira', 'gargantilha', 'asaFada'].includes(a.id)) continue;
+      if (
+        ['colarPerolas', 'pulseira', 'gargantilha', 'asaFada', 'bolsa', 'sapatosCristal'].includes(
+          a.id
+        )
+      )
+        continue;
       const an = AccessoryLibrary.anchor(a.id);
       const p = a.p;
       if (p <= 0.01) continue;
@@ -643,9 +684,8 @@ export const CharacterEngine = {
     }
     c.restore();
 
-    // Acessórios no pescoço/colo (alinhados ao tronco)
     for (const a of st.accessories) {
-      if (!['colar', 'gargantilha'].includes(a.id)) continue;
+      if (!['colarPerolas', 'gargantilha', 'bolsa', 'sapatosCristal'].includes(a.id)) continue;
       const p = a.p;
       if (p <= 0.01) continue;
       const an = AccessoryLibrary.anchor(a.id);
@@ -656,15 +696,6 @@ export const CharacterEngine = {
       c.translate(-an.x, -an.y);
       AccessoryLibrary.draw(c, a.id, t, Math.min(1, p * 2));
       c.restore();
-      if (p > 0.55 && p < 0.95) {
-        const k = (p - 0.55) / 0.4;
-        for (let i = 0; i < 6; i++) {
-          const ang = (i / 6) * Math.PI * 2;
-          c.fillStyle = rgba('#fff3c4', (1 - k) * 0.9);
-          starPath(c, an.x + Math.cos(ang) * (16 + k * 56), an.y + Math.sin(ang) * (16 + k * 56), 4, 4, 0.4);
-          c.fill();
-        }
-      }
     }
   },
 };

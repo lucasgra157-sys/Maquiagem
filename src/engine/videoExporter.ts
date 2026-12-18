@@ -54,10 +54,11 @@ export const VideoExporter = {
     fps: number;
     dur: number;
     cfg: MakeoverConfig;
+    cfgB?: MakeoverConfig;
     settings: StudioSettings;
     onProgress: ExportProgressFn;
   }) {
-    const { fps, dur, cfg, settings, onProgress } = opts;
+    const { fps, dur, cfg, cfgB, settings, onProgress } = opts;
     this.busy = true;
     this.cancelled = false;
     const steps = TimelineEngine.build(cfg, dur);
@@ -73,9 +74,9 @@ export const VideoExporter = {
       if (canWC) {
         const bitrate = dur <= 60 ? 9e6 : dur <= 180 ? 6.5e6 : 4.5e6;
         const vcfg = await this.pickAvcConfig(W, H, fps, bitrate);
-        if (vcfg) return await this.webcodecs(cv, cx, vcfg, fps, dur, cfg, settings, steps, onProgress);
+        if (vcfg) return await this.webcodecs(cv, cx, vcfg, fps, dur, cfg, cfgB, settings, steps, onProgress);
       }
-      return await this.recorder(cv, cx, fps, dur, cfg, settings, steps, onProgress);
+      return await this.recorder(cv, cx, fps, dur, cfg, cfgB, settings, steps, onProgress);
     } finally {
       this.busy = false;
     }
@@ -88,6 +89,7 @@ export const VideoExporter = {
     fps: number,
     dur: number,
     cfg: MakeoverConfig,
+    cfgB: MakeoverConfig | undefined,
     settings: StudioSettings,
     steps: TimelineStep[],
     onProgress: ExportProgressFn
@@ -180,7 +182,7 @@ export const VideoExporter = {
         throw encErr || new Error('cancelado');
       }
       const t = f / fps;
-      AnimationEngine.render(cx, t, cfg, settings, steps);
+      AnimationEngine.render(cx, t, cfg, settings, steps, { cfgB });
       const frame = new VideoFrame(cv, {
         timestamp: Math.round((f * 1e6) / fps),
         duration: Math.round(1e6 / fps),
@@ -266,6 +268,7 @@ export const VideoExporter = {
     fps: number,
     dur: number,
     cfg: MakeoverConfig,
+    cfgB: MakeoverConfig | undefined,
     settings: StudioSettings,
     steps: TimelineStep[],
     onProgress: ExportProgressFn
@@ -302,7 +305,7 @@ export const VideoExporter = {
     const done = new Promise<void>((res) => {
       rec.onstop = () => res();
     });
-    AnimationEngine.render(cx, 0, cfg, settings, steps);
+    AnimationEngine.render(cx, 0, cfg, settings, steps, { cfgB });
     rec.start(400);
     const t0 = performance.now();
     let lastStep = -1;
@@ -317,7 +320,7 @@ export const VideoExporter = {
           resolve();
           return;
         }
-        AnimationEngine.render(cx, t, cfg, settings, steps);
+        AnimationEngine.render(cx, t, cfg, settings, steps, { cfgB });
         const idx = steps.findIndex((s) => t >= s.start && t < s.start + s.dur);
         if (idx !== lastStep && idx >= 0 && steps[idx].sfx) {
           AudioManager.sfx(steps[idx].sfx!);

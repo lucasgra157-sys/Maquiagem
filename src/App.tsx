@@ -6,6 +6,7 @@ import {
   RandomGenerator,
   MakeoverConfig,
   StudioSettings,
+  StudioMode,
 } from './engine/library';
 import { clamp, fmtTime } from './engine/utils';
 import { TimelineEngine, AnimationEngine } from './engine/timelineAndRender';
@@ -17,10 +18,11 @@ import {
   drawHairThumb,
   drawOutfitThumb,
   drawSceneThumb,
+  drawStickerThumb,
   drawAccThumb,
 } from './engine/thumbnails';
 
-const STORAGE_KEY = 'salao-magico-v2';
+const STORAGE_KEY = 'salao-magico-v3';
 
 const DEFAULT_SETTINGS: StudioSettings = {
   speed: 1,
@@ -32,38 +34,155 @@ const DEFAULT_SETTINGS: StudioSettings = {
   sound: true,
   fps: 30,
   dur: 90,
+  mode: 'transformacao',
+  splitRatio: 0.5,
 };
 
 function defaultCfg(): MakeoverConfig {
   return RandomGenerator.applyTheme(ProductLibrary.themes[0]);
 }
 
-function loadSavedState(): { cfg: MakeoverConfig; settings: StudioSettings } {
-  const fallback = { cfg: defaultCfg(), settings: { ...DEFAULT_SETTINGS } };
+function defaultCfgB(): MakeoverConfig {
+  return RandomGenerator.applyTheme(ProductLibrary.themes[1]);
+}
+
+function migrateConfig(raw: Partial<MakeoverConfig> | undefined, base: MakeoverConfig): MakeoverConfig {
+  if (!raw) return base;
+  const P = ProductLibrary;
+  const accValid = new Set(AccessoryLibrary.items.map((a) => a.id));
+  const accLegacyMap: Record<string, string> = {
+    colar: 'colarPerolas',
+    laco: 'lacoGigante',
+  };
+  const migratedAccs = (Array.isArray(raw.accessories) ? raw.accessories : base.accessories)
+    .map((id) => accLegacyMap[id] || id)
+    .filter((id) => accValid.has(id));
+
+  const sceneLegacyMap: Record<string, string> = {
+    princesa: 'castelo',
+    magico: 'espaco',
+    estudio: 'passarela',
+  };
+  const rawScene = sceneLegacyMap[raw.scene || ''] || raw.scene || base.scene;
+  const validScene = P.scenes.some((s) => s.id === rawScene) ? rawScene : base.scene;
+
+  const lashLegacyMap: Record<string, string> = {
+    rimos: 'naturais',
+    posticos: 'boneca',
+  };
+  const rawLashes = lashLegacyMap[raw.lashes || ''] || raw.lashes || base.lashes;
+  const validLashes = P.lashTypes[rawLashes] ? rawLashes : base.lashes;
+
+  const rawChar = raw.char && P.chars[raw.char] ? raw.char : base.char;
+  const rawSkin = raw.skin && P.skinTones[raw.skin] ? raw.skin : base.skin;
+  const shadowColor = raw.shadow?.color && P.shadowColors[raw.shadow.color] ? raw.shadow.color : base.shadow.color;
+  const lipColor = raw.lip?.color && P.lipColors[raw.lip.color] ? raw.lip.color : base.lip.color;
+  const blush = raw.blush && P.blushColors[raw.blush] ? raw.blush : base.blush;
+  const hairStyle =
+    raw.hair?.style && P.hairStyles.some((h) => h.id === raw.hair?.style)
+      ? raw.hair.style
+      : base.hair.style;
+  const hairColor = raw.hair?.color && P.hairColors[raw.hair.color] ? raw.hair.color : base.hair.color;
+  const outfit =
+    raw.outfit && P.outfits.some((o) => o.id === raw.outfit) ? raw.outfit : base.outfit;
+
+  return {
+    ...base,
+    ...raw,
+    char: rawChar,
+    skin: rawSkin,
+    freckles: raw.freckles || 'auto',
+    dimples: raw.dimples || 'auto',
+    browStyle: raw.browStyle && P.browStyles[raw.browStyle] ? raw.browStyle : base.browStyle,
+    lashes: validLashes,
+    blush,
+    faceSticker:
+      raw.faceSticker && P.faceStickers.some((s) => s.id === raw.faceSticker)
+        ? raw.faceSticker
+        : base.faceSticker,
+    shadow: { ...base.shadow, ...(raw.shadow || {}), color: shadowColor },
+    liner: { ...base.liner, ...(raw.liner || {}) },
+    lip: { ...base.lip, ...(raw.lip || {}), color: lipColor },
+    hair: { ...base.hair, ...(raw.hair || {}), style: hairStyle, color: hairColor },
+    accessories: migratedAccs.length ? migratedAccs : base.accessories,
+    outfit,
+    scene: validScene,
+  };
+}
+
+function loadSavedState(): {
+  cfg: MakeoverConfig;
+  cfgB: MakeoverConfig;
+  settings: StudioSettings;
+} {
+  const fallback = {
+    cfg: defaultCfg(),
+    cfgB: defaultCfgB(),
+    settings: { ...DEFAULT_SETTINGS },
+  };
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('salao-magico-v1');
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ||
+      localStorage.getItem('salao-magico-v2') ||
+      localStorage.getItem('salao-magico-v1');
     if (!raw) return fallback;
     const d = JSON.parse(raw);
-    const base = defaultCfg();
-    if (d.cfg && d.cfg.char && ProductLibrary.chars[d.cfg.char]) {
-      const mergedCfg: MakeoverConfig = {
-        ...base,
-        ...d.cfg,
-        shadow: { ...base.shadow, ...(d.cfg.shadow || {}) },
-        liner: { ...base.liner, ...(d.cfg.liner || {}) },
-        lip: { ...base.lip, ...(d.cfg.lip || {}) },
-        hair: { ...base.hair, ...(d.cfg.hair || {}) },
-      };
-      return {
-        cfg: mergedCfg,
-        settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}) },
-      };
-    }
+    return {
+      cfg: migrateConfig(d.cfg, fallback.cfg),
+      cfgB: migrateConfig(d.cfgB, fallback.cfgB),
+      settings: {
+        ...DEFAULT_SETTINGS,
+        ...(d.settings || {}),
+        mode: d.settings?.mode || DEFAULT_SETTINGS.mode,
+        splitRatio:
+          typeof d.settings?.splitRatio === 'number'
+            ? clamp(d.settings.splitRatio, 0.12, 0.88)
+            : 0.5,
+      },
+    };
   } catch {
-    // fallback to default
+    return fallback;
   }
-  return fallback;
 }
+
+const STUDIO_MODES: { id: StudioMode; icon: string; label: string; hint: string }[] = [
+  {
+    id: 'transformacao',
+    icon: '🎭',
+    label: 'Transformação',
+    hint: 'Antes → Depois completo com abertura e revelação na cortina.',
+  },
+  {
+    id: 'surpresa',
+    icon: '🎲',
+    label: 'Look Surpresa',
+    hint: 'Sorteia boneca, maquiagem, adesivo, cabelo, roupa e cenário de uma vez!',
+  },
+  {
+    id: 'desafioCor',
+    icon: '🎨',
+    label: 'Desafio da Cor',
+    hint: 'Escolha uma cor para combinar sombra, blush, batom, cabelo, roupa e cenário.',
+  },
+  {
+    id: 'batalha',
+    icon: '👯',
+    label: 'Batalha de Looks',
+    hint: 'Duas bonecas estilizadas lado a lado para comparar looks incríveis.',
+  },
+  {
+    id: 'antesDepois',
+    icon: '🪞',
+    label: 'Antes & Depois',
+    hint: 'Tela dividida — arraste na imagem ou no controle abaixo para comparar.',
+  },
+  {
+    id: 'desfile',
+    icon: '👠',
+    label: 'Desfile Final',
+    hint: 'Passarela iluminada com flashes, holofotes e chuva de confete!',
+  },
+];
 
 const TABS = [
   { id: 'temas', label: '✨ Temas' },
@@ -71,7 +190,7 @@ const TABS = [
   { id: 'skincare', label: '🫧 Skincare' },
   { id: 'base', label: '🧴 Base' },
   { id: 'olhos', label: '👁️ Olhos' },
-  { id: 'blush', label: '🌸 Blush' },
+  { id: 'blush', label: '🌸 Blush & Adesivo' },
   { id: 'labios', label: '💋 Lábios' },
   { id: 'cabelo', label: '💇‍♀️ Cabelo' },
   { id: 'acessorios', label: '👑 Acessórios' },
@@ -101,6 +220,8 @@ function ThumbCanvas({
 export default function App() {
   const initial = useMemo(() => loadSavedState(), []);
   const [cfg, setCfg] = useState<MakeoverConfig>(initial.cfg);
+  const [cfgB, setCfgB] = useState<MakeoverConfig>(initial.cfgB);
+  const [editSlot, setEditSlot] = useState<'A' | 'B'>('A');
   const [settings, setSettings] = useState<StudioSettings>(initial.settings);
   const [activeTab, setActiveTab] = useState<TabId>('temas');
   const [playing, setPlaying] = useState(true);
@@ -123,6 +244,7 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const draggingSplitRef = useRef(false);
 
   // Mutable animation loop refs
   const timeRef = useRef(0);
@@ -132,23 +254,38 @@ export default function App() {
   const lastStepIdxRef = useRef(-1);
   const exportingRef = useRef(false);
   const cfgRef = useRef(cfg);
+  const cfgBRef = useRef(cfgB);
   const settingsRef = useRef(settings);
+
+  const isEditingB = settings.mode === 'batalha' && editSlot === 'B';
+  const activeCfg = isEditingB ? cfgB : cfg;
+  const setActiveCfg = useCallback(
+    (updater: MakeoverConfig | ((prev: MakeoverConfig) => MakeoverConfig)) => {
+      if (settingsRef.current.mode === 'batalha' && editSlot === 'B') {
+        setCfgB(updater);
+      } else {
+        setCfg(updater);
+      }
+    },
+    [editSlot]
+  );
 
   const steps = useMemo(() => TimelineEngine.build(cfg, settings.dur), [cfg, settings.dur]);
   const stepsRef = useRef(steps);
 
   useEffect(() => {
     cfgRef.current = cfg;
+    cfgBRef.current = cfgB;
     settingsRef.current = settings;
     stepsRef.current = steps;
     timeRef.current = clamp(timeRef.current, 0, settings.dur);
     dirtyRef.current = true;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ cfg, settings }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ cfg, cfgB, settings }));
     } catch {
       // ignore storage quota
     }
-  }, [cfg, settings, steps]);
+  }, [cfg, cfgB, settings, steps]);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -157,19 +294,16 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToastVisible(false), 2600);
   }, []);
 
-  const updatePlaying = useCallback(
-    (on: boolean) => {
-      playingRef.current = on;
-      setPlaying(on);
-      if (on) {
-        previewStopRef.current = null;
-        if (settingsRef.current.sound) AudioManager.startLive();
-      } else {
-        AudioManager.stopLive();
-      }
-    },
-    []
-  );
+  const updatePlaying = useCallback((on: boolean) => {
+    playingRef.current = on;
+    setPlaying(on);
+    if (on) {
+      previewStopRef.current = null;
+      if (settingsRef.current.sound) AudioManager.startLive();
+    } else {
+      AudioManager.stopLive();
+    }
+  }, []);
 
   const seek = useCallback(
     (t: number, play?: boolean) => {
@@ -184,6 +318,10 @@ export default function App() {
 
   const previewProduct = useCallback(
     (stepId: string, nextCfg?: MakeoverConfig, nextDur?: number) => {
+      if (settingsRef.current.mode === 'antesDepois' || settingsRef.current.mode === 'desfile') {
+        dirtyRef.current = true;
+        return;
+      }
       const targetSteps = nextCfg
         ? TimelineEngine.build(nextCfg, nextDur ?? settingsRef.current.dur)
         : stepsRef.current;
@@ -287,7 +425,7 @@ export default function App() {
           updatePlaying(false);
         }
         if (timeRef.current >= dur) {
-          if (settingsRef.current.loop) {
+          if (settingsRef.current.loop || settingsRef.current.mode === 'desfile') {
             timeRef.current = 0;
             lastStepIdxRef.current = -1;
           } else {
@@ -305,7 +443,9 @@ export default function App() {
             idx >= 0 &&
             settingsRef.current.sound &&
             stepsRef.current[idx].sfx &&
-            stepsRef.current[idx].id !== 'intro'
+            stepsRef.current[idx].id !== 'intro' &&
+            settingsRef.current.mode !== 'antesDepois' &&
+            settingsRef.current.mode !== 'desfile'
           ) {
             AudioManager.sfx(stepsRef.current[idx].sfx!);
           }
@@ -322,7 +462,8 @@ export default function App() {
             timeRef.current,
             cfgRef.current,
             settingsRef.current,
-            stepsRef.current
+            stepsRef.current,
+            { cfgB: cfgBRef.current }
           );
         }
         if (ts - lastUiSync > 50 || !playingRef.current) {
@@ -339,6 +480,52 @@ export default function App() {
   }, [updatePlaying]);
 
   const cycleVal = <T,>(arr: T[], cur: T): T => arr[(arr.indexOf(cur) + 1) % arr.length];
+
+  const handleModeSelect = (modeId: StudioMode) => {
+    setSettings((s) => ({ ...s, mode: modeId }));
+    if (modeId === 'surpresa') {
+      const next = RandomGenerator.generate(Math.floor(Math.random() * 1e9));
+      setCfg(next);
+      seek(0, true);
+      showToast('🎲 Look Surpresa sorteado!');
+    } else if (modeId === 'desafioCor') {
+      const ch = ProductLibrary.colorChallenges[0];
+      const next: MakeoverConfig = {
+        ...cfg,
+        shadow: ch.patch.shadow,
+        blush: ch.patch.blush,
+        lip: ch.patch.lip,
+        hair: { ...cfg.hair, color: ch.patch.hairColor },
+        outfit: ch.patch.outfit,
+        scene: ch.patch.scene,
+        faceSticker: ch.patch.faceSticker,
+        theme: ch.name,
+      };
+      setCfg(next);
+      seek(0, true);
+      showToast('🎨 Modo Desafio da Cor ativado!');
+    } else if (modeId === 'batalha') {
+      seek(settings.dur * 0.96, true);
+      showToast('👯 Batalha de Looks: A × B!');
+    } else if (modeId === 'antesDepois') {
+      seek(0, true);
+      showToast('🪞 Tela dividida: arraste para comparar!');
+    } else if (modeId === 'desfile') {
+      setCfg((c) => ({ ...c, scene: 'passarela' }));
+      seek(0, true);
+      showToast('👠 Desfile Final na Passarela!');
+    } else {
+      seek(0, true);
+      showToast('🎭 Transformação Completa com cortina!');
+    }
+  };
+
+  const updateSplitFromPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (settings.mode !== 'antesDepois' || !canvasRef.current) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const ratio = clamp((e.clientX - rect.left) / rect.width, 0.12, 0.88);
+    setSettings((s) => ({ ...s, splitRatio: ratio }));
+  };
 
   const handleImportAudio = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -377,6 +564,7 @@ export default function App() {
         fps: settings.fps,
         dur: settings.dur,
         cfg,
+        cfgB,
         settings: { ...settings },
         onProgress: (phase, frac, detail, eta) => {
           setExpFrac(frac);
@@ -421,6 +609,18 @@ export default function App() {
   const activeStep = steps.find((s) => timeUi >= s.start && timeUi < s.start + s.dur);
   const P = ProductLibrary;
   const supportsWebCodecs = typeof window !== 'undefined' && 'VideoEncoder' in window;
+  const currentModeInfo = STUDIO_MODES.find((m) => m.id === settings.mode) || STUDIO_MODES[0];
+
+  const shadowSwatch = (def: (typeof P.shadowColors)[string]) => {
+    if (def.rainbow) return 'conic-gradient(#ff6fae,#f5b83d,#58d6a3,#4ea8ff,#9b5de5,#ff6fae)';
+    if (def.galaxy) return 'radial-gradient(circle at 30% 30%, #ff79c6, #4b2991 55%, #160936)';
+    if (def.sunset) return 'linear-gradient(135deg, #ff5f8a, #ff964f, #ffd866)';
+    if (def.cottonCandy) return 'linear-gradient(135deg, #ff9fd2, #a8e8ff)';
+    if (def.neon) return 'linear-gradient(135deg, #ff2ef5, #00f0ff)';
+    if (def.butterfly) return 'linear-gradient(135deg, #9b5de5, #5fc4ff, #ff8fc7)';
+    if (def.heart) return 'radial-gradient(circle at 50% 45%, #ff85b3, #e8286b)';
+    return def.c;
+  };
 
   return (
     <>
@@ -473,7 +673,25 @@ export default function App() {
       <main className="studio-main">
         <section className="stage-col">
           <div className="stage-frame">
-            <canvas ref={canvasRef} width={1080} height={1920} />
+            <canvas
+              ref={canvasRef}
+              width={1080}
+              height={1920}
+              style={{ cursor: settings.mode === 'antesDepois' ? 'ew-resize' : 'default' }}
+              onPointerDown={(e) => {
+                if (settings.mode === 'antesDepois') {
+                  draggingSplitRef.current = true;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  updateSplitFromPointer(e);
+                }
+              }}
+              onPointerMove={(e) => {
+                if (draggingSplitRef.current) updateSplitFromPointer(e);
+              }}
+              onPointerUp={() => {
+                draggingSplitRef.current = false;
+              }}
+            />
             <div className="stage-meta">
               9:16 · 1080×1920 · {settings.fps} fps
             </div>
@@ -567,7 +785,19 @@ export default function App() {
             </div>
 
             <div className="now-playing">
-              {timeUi >= settings.dur - 0.02 ? (
+              {settings.mode === 'antesDepois' ? (
+                <>
+                  🪞 <b>Tela Dividida:</b> arraste na prévia para comparar Antes e Depois.
+                </>
+              ) : settings.mode === 'batalha' ? (
+                <>
+                  👯 <b>Batalha de Looks:</b> editando <b>Boneca {editSlot}</b>.
+                </>
+              ) : settings.mode === 'desfile' ? (
+                <>
+                  👠 <b>Desfile Final:</b> passarela ativada com confete e holofotes!
+                </>
+              ) : timeUi >= settings.dur - 0.02 ? (
                 <>
                   💖 <b>Look completo!</b> Toque em ↺ para rever a transformação.
                 </>
@@ -584,23 +814,135 @@ export default function App() {
 
         <aside className="panel">
           <div className="panel-scroll">
+            <div className="mode-box">
+              <div className="section-title">Modos do Estúdio</div>
+              <div className="mode-grid">
+                {STUDIO_MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`mode-btn ${settings.mode === m.id ? 'active' : ''}`}
+                    onClick={() => handleModeSelect(m.id)}
+                  >
+                    <span className="text-[18px] leading-none">{m.icon}</span>
+                    <span>{m.label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="hint">{currentModeInfo.hint}</div>
+
+              {settings.mode === 'desafioCor' && (
+                <div className="mode-extra">
+                  <div className="sub-label">Escolha a cor do desafio</div>
+                  <div className="chips">
+                    {P.colorChallenges.map((ch) => (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        className={`chip ${activeCfg.theme === ch.name ? 'sel' : ''}`}
+                        onClick={() => {
+                          setActiveCfg((c) => ({
+                            ...c,
+                            shadow: ch.patch.shadow,
+                            blush: ch.patch.blush,
+                            lip: ch.patch.lip,
+                            hair: { ...c.hair, color: ch.patch.hairColor },
+                            outfit: ch.patch.outfit,
+                            scene: ch.patch.scene,
+                            faceSticker: ch.patch.faceSticker,
+                            theme: ch.name,
+                          }));
+                          seek(0, true);
+                          showToast(`🎨 Desafio: ${ch.name}!`);
+                        }}
+                      >
+                        <span
+                          className="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle"
+                          style={{ background: ch.swatch }}
+                        />
+                        {ch.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {settings.mode === 'batalha' && (
+                <div className="mode-extra">
+                  <div className="sub-label">Personalizar na Batalha de Looks</div>
+                  <div className="chips">
+                    <button
+                      type="button"
+                      className={`chip ${editSlot === 'A' ? 'sel' : ''}`}
+                      onClick={() => setEditSlot('A')}
+                    >
+                      ✏️ Editando Boneca A ({P.chars[cfg.char]?.name})
+                    </button>
+                    <button
+                      type="button"
+                      className={`chip ${editSlot === 'B' ? 'sel' : ''}`}
+                      onClick={() => setEditSlot('B')}
+                    >
+                      ✏️ Editando Boneca B ({P.chars[cfgB.char]?.name})
+                    </button>
+                    <button
+                      type="button"
+                      className="chip"
+                      onClick={() => {
+                        setCfgB(RandomGenerator.generate(Math.floor(Math.random() * 1e9)));
+                        showToast('🎲 Novo look para Boneca B!');
+                      }}
+                    >
+                      🎲 Sortear Boneca B
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {settings.mode === 'antesDepois' && (
+                <div className="mode-extra">
+                  <div className="adj">
+                    <label>
+                      Linha de divisão (Antes / Depois)
+                      <output>{Math.round(settings.splitRatio * 100)}%</output>
+                    </label>
+                    <input
+                      type="range"
+                      min={0.12}
+                      max={0.88}
+                      step={0.01}
+                      value={settings.splitRatio}
+                      style={
+                        {
+                          '--fill': `${((settings.splitRatio - 0.12) / 0.76) * 100}%`,
+                        } as React.CSSProperties
+                      }
+                      onChange={(e) =>
+                        setSettings((s) => ({ ...s, splitRatio: parseFloat(e.target.value) }))
+                      }
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="quick-grid">
               <button
                 className="btn wide"
                 onClick={() => {
                   const next = RandomGenerator.generate(Math.floor(Math.random() * 1e9));
-                  setCfg(next);
+                  setActiveCfg(next);
                   seek(0, true);
                   showToast('🎲 Nova transformação surpresa!');
                 }}
               >
-                🎲 Maquiagem Aleatória
+                🎲 Look Surpresa Aleatório
               </button>
               <button
                 className="btn soft"
                 onClick={() => {
-                  const nextChar = cycleVal(Object.keys(P.chars), cfg.char);
-                  setCfg((c) => ({ ...c, char: nextChar }));
+                  const nextChar = cycleVal(Object.keys(P.chars), activeCfg.char);
+                  setActiveCfg((c) => ({ ...c, char: nextChar }));
                   showToast('👧 Boneca: ' + P.chars[nextChar].name);
                 }}
               >
@@ -610,10 +952,10 @@ export default function App() {
                 className="btn soft"
                 onClick={() => {
                   const ids = P.hairStyles.filter((h) => h.id !== 'natural').map((h) => h.id);
-                  const nextStyle = cycleVal(ids, cfg.hair.style);
-                  const nextCfg = { ...cfg, hair: { ...cfg.hair, style: nextStyle } };
-                  setCfg(nextCfg);
-                  previewProduct('penteado', nextCfg);
+                  const nextStyle = cycleVal(ids, activeCfg.hair.style);
+                  const nextCfg = { ...activeCfg, hair: { ...activeCfg.hair, style: nextStyle } };
+                  setActiveCfg(nextCfg);
+                  if (!isEditingB) previewProduct('penteado', nextCfg);
                   showToast('💇‍♀️ ' + P.hairStyles.find((h) => h.id === nextStyle)?.name);
                 }}
               >
@@ -622,10 +964,10 @@ export default function App() {
               <button
                 className="btn soft"
                 onClick={() => {
-                  const nextLip = cycleVal(Object.keys(P.lipColors), cfg.lip.color);
-                  const nextCfg = { ...cfg, lip: { ...cfg.lip, color: nextLip } };
-                  setCfg(nextCfg);
-                  previewProduct('batom', nextCfg);
+                  const nextLip = cycleVal(Object.keys(P.lipColors), activeCfg.lip.color);
+                  const nextCfg = { ...activeCfg, lip: { ...activeCfg.lip, color: nextLip } };
+                  setActiveCfg(nextCfg);
+                  if (!isEditingB) previewProduct('batom', nextCfg);
                   showToast('💄 ' + P.lipColors[nextLip].name);
                 }}
               >
@@ -752,18 +1094,18 @@ export default function App() {
             {activeTab === 'temas' && (
               <div className="pane">
                 <div className="hint">
-                  Escolha um tema completo ou toque em 🎲 para gerar uma combinação única: boneca, pele, maquiagem, penteado, acessórios, roupa e cenário.
+                  Escolha um tema completo ou toque em 🎲 para gerar uma combinação única: boneca, pele, maquiagem, adesivo, penteado, acessórios, roupa e cenário.
                 </div>
                 <div className="grid wide">
                   {P.themes.map((th) => (
                     <button
                       key={th.name}
-                      className={`theme-card ${cfg.theme === th.name ? 'sel' : ''}`}
+                      className={`theme-card ${activeCfg.theme === th.name ? 'sel' : ''}`}
                       style={{ background: `linear-gradient(135deg, ${th.g.join(',')})` }}
                       onClick={() => {
                         const next = RandomGenerator.applyTheme(th);
-                        setCfg(next);
-                        seek(0, true);
+                        setActiveCfg(next);
+                        if (!isEditingB) seek(0, true);
                         showToast(`${th.em} Tema aplicado: ${th.name}`);
                       }}
                     >
@@ -778,22 +1120,22 @@ export default function App() {
             {activeTab === 'bonecas' && (
               <div className="pane">
                 <div className="hint">
-                  Escolha entre {Object.keys(P.chars).length} modelos de bonecas com traços, olhos e tons de pele exclusivos.
+                  Escolha entre {Object.keys(P.chars).length} modelos de bonecas com traços, orelhas, chifres, olhos e tons de pele exclusivos.
                 </div>
                 <div className="grid wide">
                   {Object.values(P.chars).map((ch) => (
                     <button
                       key={ch.id}
-                      className={`card big ${cfg.char === ch.id ? 'sel' : ''}`}
+                      className={`card big ${activeCfg.char === ch.id ? 'sel' : ''}`}
                       onClick={() => {
-                        setCfg((c) => ({ ...c, char: ch.id }));
+                        setActiveCfg((c) => ({ ...c, char: ch.id }));
                         showToast('👧 Boneca: ' + ch.name);
                       }}
                     >
                       <ThumbCanvas
                         size={86}
-                        draw={(cv) => drawCharThumb(cv, cfg, ch.id)}
-                        deps={[ch.id, cfg.skin]}
+                        draw={(cv) => drawCharThumb(cv, activeCfg, ch.id)}
+                        deps={[ch.id, activeCfg.skin, activeCfg.freckles, activeCfg.dimples]}
                       />
                       <div className="nm">
                         {ch.name}
@@ -808,10 +1150,46 @@ export default function App() {
                   {Object.entries(P.skinTones).map(([id, name]) => (
                     <button
                       key={id}
-                      className={`chip ${cfg.skin === id ? 'sel' : ''}`}
-                      onClick={() => setCfg((c) => ({ ...c, skin: id }))}
+                      className={`chip ${activeCfg.skin === id ? 'sel' : ''}`}
+                      onClick={() => setActiveCfg((c) => ({ ...c, skin: id }))}
                     >
                       {name}
+                    </button>
+                  ))}
+                </div>
+                <div className="sub-label">Sardas</div>
+                <div className="chips">
+                  {(
+                    [
+                      ['auto', 'Padrão da boneca'],
+                      ['on', 'Com sardas'],
+                      ['off', 'Sem sardas'],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      className={`chip ${activeCfg.freckles === val ? 'sel' : ''}`}
+                      onClick={() => setActiveCfg((c) => ({ ...c, freckles: val }))}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="sub-label">Covinhas</div>
+                <div className="chips">
+                  {(
+                    [
+                      ['auto', 'Padrão da boneca'],
+                      ['on', 'Com covinhas'],
+                      ['off', 'Sem covinhas'],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      className={`chip ${activeCfg.dimples === val ? 'sel' : ''}`}
+                      onClick={() => setActiveCfg((c) => ({ ...c, dimples: val }))}
+                    >
+                      {label}
                     </button>
                   ))}
                 </div>
@@ -825,27 +1203,27 @@ export default function App() {
                 </div>
                 <div className="grid">
                   {P.skincare.map((pr) => {
-                    const idx = cfg.skincare.indexOf(pr.id);
+                    const idx = activeCfg.skincare.indexOf(pr.id);
                     return (
                       <button
                         key={pr.id}
                         className={`card ${idx >= 0 ? 'sel' : ''}`}
                         onClick={() => {
-                          const arr = [...cfg.skincare];
+                          const arr = [...activeCfg.skincare];
                           const i = arr.indexOf(pr.id);
                           if (i >= 0) {
                             if (arr.length > 1) {
                               arr.splice(i, 1);
-                              setCfg({ ...cfg, skincare: arr });
+                              setActiveCfg({ ...activeCfg, skincare: arr });
                               showToast('Removido: ' + pr.name);
                             }
                             return;
                           }
                           if (arr.length >= 4) arr.shift();
                           arr.push(pr.id);
-                          const nextCfg = { ...cfg, skincare: arr };
-                          setCfg(nextCfg);
-                          previewProduct(pr.id, nextCfg);
+                          const nextCfg = { ...activeCfg, skincare: arr };
+                          setActiveCfg(nextCfg);
+                          if (!isEditingB) previewProduct(pr.id, nextCfg);
                           showToast('🫧 ' + pr.name + ' aplicado!');
                         }}
                       >
@@ -866,27 +1244,27 @@ export default function App() {
                 </div>
                 <div className="grid">
                   {P.base.map((pr) => {
-                    const idx = cfg.base.indexOf(pr.id);
+                    const idx = activeCfg.base.indexOf(pr.id);
                     return (
                       <button
                         key={pr.id}
                         className={`card ${idx >= 0 ? 'sel' : ''}`}
                         onClick={() => {
-                          const arr = [...cfg.base];
+                          const arr = [...activeCfg.base];
                           const i = arr.indexOf(pr.id);
                           if (i >= 0) {
                             if (arr.length > 1) {
                               arr.splice(i, 1);
-                              setCfg({ ...cfg, base: arr });
+                              setActiveCfg({ ...activeCfg, base: arr });
                               showToast('Removido: ' + pr.name);
                             }
                             return;
                           }
                           if (arr.length >= 4) arr.shift();
                           arr.push(pr.id);
-                          const nextCfg = { ...cfg, base: arr };
-                          setCfg(nextCfg);
-                          previewProduct(pr.id, nextCfg);
+                          const nextCfg = { ...activeCfg, base: arr };
+                          setActiveCfg(nextCfg);
+                          if (!isEditingB) previewProduct(pr.id, nextCfg);
                           showToast('🧴 ' + pr.name + ' aplicado!');
                         }}
                       >
@@ -904,26 +1282,21 @@ export default function App() {
               <div className="pane">
                 <div className="sub-label">Paleta de sombras</div>
                 <div className="grid">
-                  {Object.entries(P.shadowColors).map(([id, def]) => {
-                    const swatch = def.rainbow
-                      ? 'conic-gradient(#ff6fae,#f5b83d,#58d6a3,#4ea8ff,#9b5de5,#ff6fae)'
-                      : def.c;
-                    return (
-                      <button
-                        key={id}
-                        className={`card ${cfg.shadow.color === id ? 'sel' : ''}`}
-                        onClick={() => {
-                          const nextCfg = { ...cfg, shadow: { ...cfg.shadow, color: id } };
-                          setCfg(nextCfg);
-                          previewProduct('sombra', nextCfg);
-                          showToast('👁️ Sombra ' + def.name);
-                        }}
-                      >
-                        <div className="sw" style={{ background: swatch }} />
-                        <div className="nm">{def.name}</div>
-                      </button>
-                    );
-                  })}
+                  {Object.entries(P.shadowColors).map(([id, def]) => (
+                    <button
+                      key={id}
+                      className={`card ${activeCfg.shadow.color === id ? 'sel' : ''}`}
+                      onClick={() => {
+                        const nextCfg = { ...activeCfg, shadow: { ...activeCfg.shadow, color: id } };
+                        setActiveCfg(nextCfg);
+                        if (!isEditingB) previewProduct('sombra', nextCfg);
+                        showToast('👁️ Sombra ' + def.name);
+                      }}
+                    >
+                      <div className="sw" style={{ background: shadowSwatch(def) }} />
+                      <div className="nm">{def.name}</div>
+                    </button>
+                  ))}
                 </div>
 
                 <div className="sub-label">Acabamento</div>
@@ -931,11 +1304,11 @@ export default function App() {
                   {Object.entries(P.shadowFinishes).map(([id, name]) => (
                     <button
                       key={id}
-                      className={`chip ${cfg.shadow.finish === id ? 'sel' : ''}`}
+                      className={`chip ${activeCfg.shadow.finish === id ? 'sel' : ''}`}
                       onClick={() => {
-                        const nextCfg = { ...cfg, shadow: { ...cfg.shadow, finish: id } };
-                        setCfg(nextCfg);
-                        previewProduct('sombra', nextCfg);
+                        const nextCfg = { ...activeCfg, shadow: { ...activeCfg.shadow, finish: id } };
+                        setActiveCfg(nextCfg);
+                        if (!isEditingB) previewProduct('sombra', nextCfg);
                       }}
                     >
                       {name}
@@ -948,11 +1321,11 @@ export default function App() {
                   {Object.entries(P.shadowTools).map(([id, name]) => (
                     <button
                       key={id}
-                      className={`chip ${cfg.shadow.tool === id ? 'sel' : ''}`}
+                      className={`chip ${activeCfg.shadow.tool === id ? 'sel' : ''}`}
                       onClick={() => {
-                        const nextCfg = { ...cfg, shadow: { ...cfg.shadow, tool: id } };
-                        setCfg(nextCfg);
-                        previewProduct('sombra', nextCfg);
+                        const nextCfg = { ...activeCfg, shadow: { ...activeCfg.shadow, tool: id } };
+                        setActiveCfg(nextCfg);
+                        if (!isEditingB) previewProduct('sombra', nextCfg);
                       }}
                     >
                       {name}
@@ -960,16 +1333,32 @@ export default function App() {
                   ))}
                 </div>
 
-                <div className="sub-label">Delineado</div>
+                <div className="sub-label">Sobrancelhas</div>
+                <div className="chips">
+                  {Object.entries(P.browStyles).map(([id, name]) => (
+                    <button
+                      key={id}
+                      className={`chip ${activeCfg.browStyle === id ? 'sel' : ''}`}
+                      onClick={() => {
+                        setActiveCfg((c) => ({ ...c, browStyle: id }));
+                        showToast('✨ Sobrancelha: ' + name);
+                      }}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="sub-label">Delineado (inclui Gatinho)</div>
                 <div className="chips">
                   {Object.entries(P.linerTypes).map(([id, name]) => (
                     <button
                       key={id}
-                      className={`chip ${cfg.liner.type === id ? 'sel' : ''}`}
+                      className={`chip ${activeCfg.liner.type === id ? 'sel' : ''}`}
                       onClick={() => {
-                        const nextCfg = { ...cfg, liner: { ...cfg.liner, type: id } };
-                        setCfg(nextCfg);
-                        previewProduct(id, nextCfg);
+                        const nextCfg = { ...activeCfg, liner: { ...activeCfg.liner, type: id } };
+                        setActiveCfg(nextCfg);
+                        if (!isEditingB) previewProduct(id, nextCfg);
                       }}
                     >
                       {name}
@@ -980,11 +1369,11 @@ export default function App() {
                   {Object.entries(P.linerStyles).map(([id, name]) => (
                     <button
                       key={id}
-                      className={`chip ${cfg.liner.style === id ? 'sel' : ''}`}
+                      className={`chip ${activeCfg.liner.style === id ? 'sel' : ''}`}
                       onClick={() => {
-                        const nextCfg = { ...cfg, liner: { ...cfg.liner, style: id } };
-                        setCfg(nextCfg);
-                        previewProduct(nextCfg.liner.type, nextCfg);
+                        const nextCfg = { ...activeCfg, liner: { ...activeCfg.liner, style: id } };
+                        setActiveCfg(nextCfg);
+                        if (!isEditingB) previewProduct(nextCfg.liner.type, nextCfg);
                       }}
                     >
                       {name}
@@ -997,11 +1386,11 @@ export default function App() {
                   {Object.entries(P.lashTypes).map(([id, name]) => (
                     <button
                       key={id}
-                      className={`chip ${cfg.lashes === id ? 'sel' : ''}`}
+                      className={`chip ${activeCfg.lashes === id ? 'sel' : ''}`}
                       onClick={() => {
-                        const nextCfg = { ...cfg, lashes: id };
-                        setCfg(nextCfg);
-                        previewProduct(id, nextCfg);
+                        const nextCfg = { ...activeCfg, lashes: id };
+                        setActiveCfg(nextCfg);
+                        if (!isEditingB) previewProduct(id, nextCfg);
                       }}
                     >
                       {name}
@@ -1014,11 +1403,11 @@ export default function App() {
                   {Object.entries(P.eyeFinals).map(([id, name]) => (
                     <button
                       key={id}
-                      className={`chip ${cfg.eyeFinal === id ? 'sel' : ''}`}
+                      className={`chip ${activeCfg.eyeFinal === id ? 'sel' : ''}`}
                       onClick={() => {
-                        const nextCfg = { ...cfg, eyeFinal: id };
-                        setCfg(nextCfg);
-                        previewProduct(id, nextCfg);
+                        const nextCfg = { ...activeCfg, eyeFinal: id };
+                        setActiveCfg(nextCfg);
+                        if (!isEditingB) previewProduct(id, nextCfg);
                       }}
                     >
                       {name}
@@ -1031,35 +1420,64 @@ export default function App() {
             {activeTab === 'blush' && (
               <div className="pane">
                 <div className="hint">
-                  O pincel grande aplica o blush em movimentos circulares nas duas bochechas. 🌸
+                  Escolha o blush (com brilho ou em forma de coração) e aplique adesivos fofos no rosto! 🌸
                 </div>
                 <div className="grid">
                   {Object.entries(P.blushColors).map(([id, def]) => (
                     <button
                       key={id}
-                      className={`card ${cfg.blush === id ? 'sel' : ''}`}
+                      className={`card ${activeCfg.blush === id ? 'sel' : ''}`}
                       onClick={() => {
-                        const nextCfg = { ...cfg, blush: id };
-                        setCfg(nextCfg);
-                        previewProduct('blush', nextCfg);
+                        const nextCfg = { ...activeCfg, blush: id };
+                        setActiveCfg(nextCfg);
+                        if (!isEditingB) previewProduct('blush', nextCfg);
                         showToast('🌸 ' + def.name);
                       }}
                     >
-                      <div className="sw" style={{ background: def.c }} />
+                      <div
+                        className="sw flex items-center justify-center text-white text-lg font-bold"
+                        style={{ background: def.c }}
+                      >
+                        {def.heartShape ? '♥' : def.shimmer ? '✨' : ''}
+                      </div>
                       <div className="nm">{def.name}</div>
                     </button>
                   ))}
                 </div>
+
+                <div className="sub-label">Adesivos de rosto</div>
+                <div className="grid">
+                  {P.faceStickers.map((st) => (
+                    <button
+                      key={st.id}
+                      className={`card ${activeCfg.faceSticker === st.id ? 'sel' : ''}`}
+                      onClick={() => {
+                        const nextCfg = { ...activeCfg, faceSticker: st.id };
+                        setActiveCfg(nextCfg);
+                        if (!isEditingB && st.id !== 'nenhum') previewProduct('adesivoRosto', nextCfg);
+                        showToast('✨ Adesivo: ' + st.name);
+                      }}
+                    >
+                      <ThumbCanvas
+                        size={64}
+                        draw={(cv) => drawStickerThumb(cv, st.id)}
+                        deps={[st.id]}
+                      />
+                      <div className="nm">{st.name}</div>
+                    </button>
+                  ))}
+                </div>
+
                 <div className="sub-label">Esculpir</div>
                 <div className="chips">
                   {Object.entries(P.cheekExtras).map(([id, name]) => (
                     <button
                       key={id}
-                      className={`chip ${cfg.cheekExtra === id ? 'sel' : ''}`}
+                      className={`chip ${activeCfg.cheekExtra === id ? 'sel' : ''}`}
                       onClick={() => {
-                        const nextCfg = { ...cfg, cheekExtra: id };
-                        setCfg(nextCfg);
-                        previewProduct(id, nextCfg);
+                        const nextCfg = { ...activeCfg, cheekExtra: id };
+                        setActiveCfg(nextCfg);
+                        if (!isEditingB) previewProduct(id, nextCfg);
                       }}
                     >
                       {name}
@@ -1069,12 +1487,12 @@ export default function App() {
                 <div>
                   <button
                     type="button"
-                    className={`toggle ${cfg.faceHighlight ? 'on' : ''}`}
+                    className={`toggle ${activeCfg.faceHighlight ? 'on' : ''}`}
                     onClick={() => {
-                      const next = !cfg.faceHighlight;
-                      const nextCfg = { ...cfg, faceHighlight: next };
-                      setCfg(nextCfg);
-                      if (next) previewProduct('iluminadorFacial', nextCfg);
+                      const next = !activeCfg.faceHighlight;
+                      const nextCfg = { ...activeCfg, faceHighlight: next };
+                      setActiveCfg(nextCfg);
+                      if (!isEditingB && next) previewProduct('iluminadorFacial', nextCfg);
                     }}
                   >
                     <span className="tk" />
@@ -1087,32 +1505,42 @@ export default function App() {
             {activeTab === 'labios' && (
               <div className="pane">
                 <div className="grid">
-                  {Object.entries(P.lipColors).map(([id, def]) => (
-                    <button
-                      key={id}
-                      className={`card ${cfg.lip.color === id ? 'sel' : ''}`}
-                      onClick={() => {
-                        const nextCfg = { ...cfg, lip: { ...cfg.lip, color: id } };
-                        setCfg(nextCfg);
-                        previewProduct('batom', nextCfg);
-                        showToast('💋 ' + def.name);
-                      }}
-                    >
-                      <div className="sw" style={{ background: def.c }} />
-                      <div className="nm">{def.name}</div>
-                    </button>
-                  ))}
+                  {Object.entries(P.lipColors).map(([id, def]) => {
+                    const bg = def.rainbow
+                      ? 'linear-gradient(90deg, #ff5f9e, #ffc94d, #58d6a3, #4ea8ff, #9b5de5)'
+                      : def.c;
+                    return (
+                      <button
+                        key={id}
+                        className={`card ${activeCfg.lip.color === id ? 'sel' : ''}`}
+                        onClick={() => {
+                          const nextCfg = { ...activeCfg, lip: { ...activeCfg.lip, color: id } };
+                          setActiveCfg(nextCfg);
+                          if (!isEditingB) previewProduct('batom', nextCfg);
+                          showToast('💋 ' + def.name);
+                        }}
+                      >
+                        <div
+                          className="sw flex items-center justify-center text-white text-base font-bold"
+                          style={{ background: bg }}
+                        >
+                          {def.glitterLip ? '✨' : ''}
+                        </div>
+                        <div className="nm">{def.name}</div>
+                      </button>
+                    );
+                  })}
                 </div>
                 <div className="sub-label">Acabamento</div>
                 <div className="chips">
                   {Object.entries(P.lipFinishes).map(([id, name]) => (
                     <button
                       key={id}
-                      className={`chip ${cfg.lip.finish === id ? 'sel' : ''}`}
+                      className={`chip ${activeCfg.lip.finish === id ? 'sel' : ''}`}
                       onClick={() => {
-                        const nextCfg = { ...cfg, lip: { ...cfg.lip, finish: id } };
-                        setCfg(nextCfg);
-                        previewProduct('batom', nextCfg);
+                        const nextCfg = { ...activeCfg, lip: { ...activeCfg.lip, finish: id } };
+                        setActiveCfg(nextCfg);
+                        if (!isEditingB) previewProduct('batom', nextCfg);
                       }}
                     >
                       {name}
@@ -1124,11 +1552,11 @@ export default function App() {
                   {Object.entries(P.lipFinals).map(([id, name]) => (
                     <button
                       key={id}
-                      className={`chip ${cfg.lipFinal === id ? 'sel' : ''}`}
+                      className={`chip ${activeCfg.lipFinal === id ? 'sel' : ''}`}
                       onClick={() => {
-                        const nextCfg = { ...cfg, lipFinal: id };
-                        setCfg(nextCfg);
-                        previewProduct(id, nextCfg);
+                        const nextCfg = { ...activeCfg, lipFinal: id };
+                        setActiveCfg(nextCfg);
+                        if (!isEditingB) previewProduct(id, nextCfg);
                       }}
                     >
                       {name}
@@ -1145,18 +1573,25 @@ export default function App() {
                   {P.hairStyles.map((hs) => (
                     <button
                       key={hs.id}
-                      className={`card ${cfg.hair.style === hs.id ? 'sel' : ''}`}
+                      className={`card ${activeCfg.hair.style === hs.id ? 'sel' : ''}`}
                       onClick={() => {
-                        const nextCfg = { ...cfg, hair: { ...cfg.hair, style: hs.id } };
-                        setCfg(nextCfg);
-                        previewProduct('penteado', nextCfg);
+                        const nextCfg = { ...activeCfg, hair: { ...activeCfg.hair, style: hs.id } };
+                        setActiveCfg(nextCfg);
+                        if (!isEditingB) previewProduct('penteado', nextCfg);
                         showToast('💇‍♀️ ' + hs.name);
                       }}
                     >
                       <ThumbCanvas
                         size={64}
-                        draw={(cv) => drawHairThumb(cv, cfg, hs.id)}
-                        deps={[hs.id, cfg.char, cfg.hair.color, cfg.skin]}
+                        draw={(cv) => drawHairThumb(cv, activeCfg, hs.id)}
+                        deps={[
+                          hs.id,
+                          activeCfg.char,
+                          activeCfg.hair.color,
+                          activeCfg.skin,
+                          activeCfg.freckles,
+                          activeCfg.dimples,
+                        ]}
                       />
                       <div className="nm">{hs.name}</div>
                     </button>
@@ -1170,15 +1605,21 @@ export default function App() {
                       ? 'linear-gradient(180deg,#ff8fc0,#b98fff,#5fc4ff,#4fd8b8)'
                       : def.cottonCandy
                         ? 'linear-gradient(180deg,#ffe0f2,#ff9fd2,#b99cff,#75b8ff)'
-                        : def.base;
+                        : def.fire
+                          ? 'linear-gradient(180deg,#ffcb47,#ff5e3a,#b31b1b)'
+                          : def.ice
+                            ? 'linear-gradient(180deg,#ffffff,#a8e8ff,#5b9cd6)'
+                            : def.galaxy
+                              ? 'linear-gradient(180deg,#1c0f3d,#4b2991,#a46eff)'
+                              : def.base;
                     return (
                       <button
                         key={id}
-                        className={`card ${cfg.hair.color === id ? 'sel' : ''}`}
+                        className={`card ${activeCfg.hair.color === id ? 'sel' : ''}`}
                         onClick={() => {
-                          const nextCfg = { ...cfg, hair: { ...cfg.hair, color: id } };
-                          setCfg(nextCfg);
-                          previewProduct('penteado', nextCfg);
+                          const nextCfg = { ...activeCfg, hair: { ...activeCfg.hair, color: id } };
+                          setActiveCfg(nextCfg);
+                          if (!isEditingB) previewProduct('penteado', nextCfg);
                         }}
                       >
                         <div className="sw" style={{ background: swatch }} />
@@ -1193,11 +1634,11 @@ export default function App() {
                   {Object.entries(P.hairTools).map(([id, name]) => (
                     <button
                       key={id}
-                      className={`chip ${cfg.hair.tool === id ? 'sel' : ''}`}
+                      className={`chip ${activeCfg.hair.tool === id ? 'sel' : ''}`}
                       onClick={() => {
-                        const nextCfg = { ...cfg, hair: { ...cfg.hair, tool: id } };
-                        setCfg(nextCfg);
-                        previewProduct('escovar', nextCfg);
+                        const nextCfg = { ...activeCfg, hair: { ...activeCfg.hair, tool: id } };
+                        setActiveCfg(nextCfg);
+                        if (!isEditingB) previewProduct('escovar', nextCfg);
                       }}
                     >
                       {name}
@@ -1210,29 +1651,29 @@ export default function App() {
             {activeTab === 'acessorios' && (
               <div className="pane">
                 <div className="hint">
-                  Até 4 acessórios — cada um entra girando, encaixa na boneca e solta brilhos. 👑
+                  Até 4 acessórios ({AccessoryLibrary.items.length} disponíveis) — cada um entra girando, encaixa na boneca e solta brilhos. 👑
                 </div>
                 <div className="grid">
                   {AccessoryLibrary.items.map((it) => {
-                    const idx = cfg.accessories.indexOf(it.id);
+                    const idx = activeCfg.accessories.indexOf(it.id);
                     return (
                       <button
                         key={it.id}
                         className={`card ${idx >= 0 ? 'sel' : ''}`}
                         onClick={() => {
-                          const arr = [...cfg.accessories];
+                          const arr = [...activeCfg.accessories];
                           const i = arr.indexOf(it.id);
                           if (i >= 0) {
                             arr.splice(i, 1);
-                            setCfg({ ...cfg, accessories: arr });
+                            setActiveCfg({ ...activeCfg, accessories: arr });
                             showToast('Removido: ' + it.name);
                             return;
                           }
                           if (arr.length >= 4) arr.shift();
                           arr.push(it.id);
-                          const nextCfg = { ...cfg, accessories: arr };
-                          setCfg(nextCfg);
-                          previewProduct(it.id, nextCfg);
+                          const nextCfg = { ...activeCfg, accessories: arr };
+                          setActiveCfg(nextCfg);
+                          if (!isEditingB) previewProduct(it.id, nextCfg);
                           showToast('👑 ' + it.name + ' colocado!');
                         }}
                       >
@@ -1257,23 +1698,25 @@ export default function App() {
                     .map((o) => (
                       <button
                         key={o.id}
-                        className={`card ${cfg.outfit === o.id ? 'sel' : ''}`}
+                        className={`card ${activeCfg.outfit === o.id ? 'sel' : ''}`}
                         onClick={() => {
-                          const nextCfg = { ...cfg, outfit: o.id };
-                          setCfg(nextCfg);
-                          const rev = TimelineEngine.build(nextCfg, settings.dur).slice(-1)[0];
-                          timeRef.current = rev.start;
-                          previewStopRef.current = rev.start + rev.dur * 0.55;
-                          dirtyRef.current = true;
-                          setTimeUi(rev.start);
-                          updatePlaying(true);
+                          const nextCfg = { ...activeCfg, outfit: o.id };
+                          setActiveCfg(nextCfg);
+                          if (!isEditingB && settings.mode !== 'antesDepois' && settings.mode !== 'desfile') {
+                            const rev = TimelineEngine.build(nextCfg, settings.dur).slice(-1)[0];
+                            timeRef.current = rev.start;
+                            previewStopRef.current = rev.start + rev.dur * 0.55;
+                            dirtyRef.current = true;
+                            setTimeUi(rev.start);
+                            updatePlaying(true);
+                          }
                           showToast('👗 ' + o.name);
                         }}
                       >
                         <ThumbCanvas
                           size={64}
-                          draw={(cv) => drawOutfitThumb(cv, cfg, o.id)}
-                          deps={[o.id, cfg.char, cfg.skin]}
+                          draw={(cv) => drawOutfitThumb(cv, activeCfg, o.id)}
+                          deps={[o.id, activeCfg.char, activeCfg.skin]}
                         />
                         <div className="nm">{o.name}</div>
                       </button>
@@ -1365,7 +1808,7 @@ export default function App() {
       </main>
 
       <footer className="studio-footer">
-        Feito para YouTube Shorts 💖 — cada produto é aplicado sobre a boneca escolhida, do skincare ao look final.
+        Feito para YouTube Shorts 💖 — 20 bonecas, maquiagem mágica, adesivos, penteados e 6 modos de transformação.
       </footer>
 
       {modalOpen && (

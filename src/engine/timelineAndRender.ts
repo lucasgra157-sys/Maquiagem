@@ -1,8 +1,9 @@
-import { TAU, clamp, lerp, sm, eoC, eiC, eoB, ell, rr, h2, rgba } from './utils';
+import { TAU, clamp, lerp, sm, eoC, eiC, eoB, ell, rr, h2, rgba, starPath } from './utils';
 import {
   ProductLibrary,
   AccessoryLibrary,
   SCENES_META,
+  RandomGenerator,
   MakeoverConfig,
   StudioSettings,
 } from './library';
@@ -63,8 +64,8 @@ export const TimelineEngine = {
       eyeClose: true,
       cat: 'olhos',
     });
-    add(3, cfg.lashes, ProductLibrary.lashTypes[cfg.lashes] || 'Máscara de Cílios', 36, 3, {
-      tool: cfg.lashes === 'rimos' ? 'mascaraWand' : 'lashTweezer',
+    add(3, cfg.lashes, ProductLibrary.lashTypes[cfg.lashes] || 'Cílios de Boneca', 36, 3, {
+      tool: cfg.lashes === 'naturais' || cfg.lashes === 'rimos' ? 'mascaraWand' : 'lashTweezer',
       sfx: 'swish',
       eyeClose: true,
       cat: 'olhos',
@@ -77,21 +78,31 @@ export const TimelineEngine = {
     });
 
     const bl = ProductLibrary.blushColors[cfg.blush] || ProductLibrary.blushColors.rosa;
-    add(4, 'blush', bl.name, 42, 5, { tool: 'blushBrush', sfx: 'swish', cat: 'blush' });
-    add(4, cfg.cheekExtra, ProductLibrary.cheekExtras[cfg.cheekExtra] || 'Contorno', 47, 2.5, {
+    const hasSticker = Boolean(cfg.faceSticker && cfg.faceSticker !== 'nenhum');
+    add(4, 'blush', bl.name, 42, 4.5, { tool: 'blushBrush', sfx: 'swish', cat: 'blush' });
+    add(4, cfg.cheekExtra, ProductLibrary.cheekExtras[cfg.cheekExtra] || 'Contorno', 46.5, 2.2, {
       tool: 'contourBrush',
       sfx: 'swish',
       cat: 'blush',
     });
     if (cfg.faceHighlight) {
-      add(4, 'iluminadorFacial', 'Iluminador Facial', 49.5, 2.5, {
+      add(4, 'iluminadorFacial', 'Iluminador Facial', 48.7, hasSticker ? 1.6 : 3.3, {
         tool: 'fanBrush',
         sfx: 'bell',
         cat: 'blush',
       });
     }
+    if (hasSticker) {
+      const stk = ProductLibrary.faceStickers.find((x) => x.id === cfg.faceSticker);
+      const startAt = cfg.faceHighlight ? 50.3 : 48.7;
+      add(4, 'adesivoRosto', `Adesivo: ${stk?.name || 'Estrela'}`, startAt, 52 - startAt, {
+        tool: 'cornerBrush',
+        sfx: 'bell',
+        cat: 'blush',
+      });
+    }
 
-    const lc = ProductLibrary.lipColors[cfg.lip.color] || ProductLibrary.lipColors.rosa;
+    const lc = ProductLibrary.lipColors[cfg.lip.color] || ProductLibrary.lipColors.vermelho;
     const lf = ProductLibrary.lipFinishes[cfg.lip.finish] || 'Cremoso';
     add(5, 'batom', `${lc.name} • ${lf}`, 52, 5, {
       tool: 'lipstickTube',
@@ -167,10 +178,13 @@ export const TimelineEngine = {
     const st: DollRenderState = {
       char: cfg.char,
       skinTone: cfg.skin,
+      frecklesMode: cfg.freckles || 'auto',
+      dimplesMode: cfg.dimples || 'auto',
       intensity: settings.intensity,
       open: 1,
       smile: 0.35,
       browLift: 0,
+      browStyle: cfg.browStyle || 'natural',
       mouthOpen: 0,
       headTilt: Math.sin(t * 0.6) * 0.025,
       headNod: Math.sin(t * 0.9) * 3,
@@ -194,6 +208,7 @@ export const TimelineEngine = {
       pencil: 0,
       mascara: 0,
       lashes: 0,
+      lashType: cfg.lashes || 'boneca',
       eyeGlitter: 0,
       innerCorner: 0,
       blush: 0,
@@ -201,6 +216,8 @@ export const TimelineEngine = {
       contour: 0,
       bronzer: 0,
       faceHighlight: 0,
+      faceSticker: cfg.faceSticker || 'nenhum',
+      faceStickerP: 0,
       lipAmt: 0,
       lipColor: cfg.lip.color,
       lipFinish: cfg.lip.finish,
@@ -294,12 +311,17 @@ export const TimelineEngine = {
           st.pencil = w;
           st.liner = Math.max(st.liner, w * 0.5);
           break;
+        case 'naturais':
         case 'rimos':
           st.mascara = w;
+          st.lashes = w * 0.45;
           break;
+        case 'boneca':
+        case 'coloridos':
+        case 'strass':
         case 'posticos':
           st.lashes = w;
-          st.mascara = Math.max(st.mascara, 0.5);
+          st.mascara = Math.max(st.mascara, 0.55);
           break;
         case 'glitterOlhos':
           st.eyeGlitter = w;
@@ -318,6 +340,9 @@ export const TimelineEngine = {
           break;
         case 'iluminadorFacial':
           st.faceHighlight = w;
+          break;
+        case 'adesivoRosto':
+          st.faceStickerP = w;
           break;
         case 'batom':
           st.lipAmt = w;
@@ -377,6 +402,7 @@ export const TimelineEngine = {
         }
         if (s.id === 'pepino') st.cucumber = 0;
         if (s.id === 'espuma' || s.id === 'sabonete') st.foam = 0;
+        if (s.id === 'adesivoRosto') st.faceStickerP = 1;
         if (s.id === 'penteado') {
           st.hairMorph = 1;
           st.hairColorMix = 1;
@@ -400,6 +426,7 @@ export const TimelineEngine = {
       st.outfit = cfg.outfit;
       st.outfitMorph = 1;
       st.outfitPrev = null;
+      st.faceStickerP = cfg.faceSticker && cfg.faceSticker !== 'nenhum' ? 1 : 0;
       st.pose = 1;
       st.smile = 1;
       st.mouthOpen = 0.4;
@@ -455,7 +482,12 @@ export interface TargetPoint {
 }
 
 export function toolTargets(step: TimelineStep): TargetPoint[] {
-  const E = { eyeL: { x: 424, y: 806 }, eyeR: { x: 656, y: 806 }, cheekL: { x: 372, y: 900 }, cheekR: { x: 708, y: 900 } };
+  const E = {
+    eyeL: { x: 424, y: 806 },
+    eyeR: { x: 656, y: 806 },
+    cheekL: { x: 372, y: 900 },
+    cheekR: { x: 708, y: 900 },
+  };
   switch (step.id) {
     case 'espuma':
     case 'sabonete':
@@ -517,11 +549,15 @@ export function toolTargets(step: TimelineStep): TargetPoint[] {
         { x: E.eyeL.x, y: E.eyeL.y - 16, r: 50 },
         { x: E.eyeR.x, y: E.eyeR.y - 16, r: 50 },
       ];
+    case 'naturais':
     case 'rimos':
       return [
         { x: E.eyeL.x + 30, y: E.eyeL.y - 40, r: 26 },
         { x: E.eyeR.x + 30, y: E.eyeR.y - 40, r: 26 },
       ];
+    case 'boneca':
+    case 'coloridos':
+    case 'strass':
     case 'posticos':
       return [
         { x: E.eyeL.x, y: E.eyeL.y - 46, r: 30 },
@@ -541,6 +577,11 @@ export function toolTargets(step: TimelineStep): TargetPoint[] {
       return [
         { x: E.cheekL.x, y: E.cheekL.y, r: 46 },
         { x: E.cheekR.x, y: E.cheekR.y, r: 46 },
+      ];
+    case 'adesivoRosto':
+      return [
+        { x: 352, y: 868, r: 20 },
+        { x: 728, y: 868, r: 20 },
       ];
     case 'contorno':
     case 'bronzer':
@@ -620,7 +661,7 @@ export function toolPose(step: TimelineStep, p: number) {
     tx = tg.x + Math.cos(a) * tg.r;
     ty = tg.y + Math.sin(a) * tg.r * 0.6;
     rot = a * 0.3;
-  } else if (step.id === 'rimos') {
+  } else if (step.id === 'naturais' || step.id === 'rimos') {
     tx = tg.x + Math.sin(lw * TAU * 3) * 14;
     ty = tg.y - 16 + Math.sin(lw * TAU * 6) * 18;
     rot = 0;
@@ -648,15 +689,308 @@ export function toolPose(step: TimelineStep, p: number) {
   return { x: tx, y: ty, rot, sc, w, tg, enter, exit };
 }
 
+function drawCurtains(c: CanvasRenderingContext2D, openFrac: number) {
+  const f = clamp(openFrac, 0, 1);
+  if (f >= 0.98) {
+    // subtle corner theatre drapes framing top
+    [-1, 1].forEach((dir) => {
+      c.save();
+      c.translate(dir < 0 ? 0 : 1080, 0);
+      c.scale(dir, 1);
+      const cg = c.createLinearGradient(0, 0, 140, 420);
+      cg.addColorStop(0, '#c2185b');
+      cg.addColorStop(1, '#ff5fa2');
+      c.fillStyle = cg;
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(140, 0);
+      c.quadraticCurveTo(96, 190, 0, 420);
+      c.closePath();
+      c.fill();
+      c.restore();
+    });
+    return;
+  }
+  const panelW = lerp(560, 0, eoC(f));
+  [-1, 1].forEach((dir) => {
+    c.save();
+    c.translate(dir < 0 ? 0 : 1080, 0);
+    c.scale(dir, 1);
+    const cg = c.createLinearGradient(0, 0, panelW, 0);
+    cg.addColorStop(0, '#880e4f');
+    cg.addColorStop(0.55, '#d81b60');
+    cg.addColorStop(0.85, '#ff5fa2');
+    cg.addColorStop(1, '#ad1457');
+    c.fillStyle = cg;
+    c.fillRect(0, 0, panelW, 1920);
+    // vertical velvet pleats
+    c.fillStyle = 'rgba(40,0,25,.24)';
+    for (let x = 34; x < panelW - 20; x += 68) {
+      c.fillRect(x, 0, 18, 1920);
+    }
+    // gold trim edge
+    c.fillStyle = '#ffc94d';
+    c.fillRect(Math.max(0, panelW - 14), 0, 14, 1920);
+    c.restore();
+  });
+}
+
+function drawRunwayStage(c: CanvasRenderingContext2D, t: number, magic: number) {
+  // Glowing catwalk floor
+  c.save();
+  const rg = c.createLinearGradient(0, 1480, 0, 1920);
+  rg.addColorStop(0, '#ff8fc7');
+  rg.addColorStop(0.35, '#e83e8c');
+  rg.addColorStop(1, '#581349');
+  c.fillStyle = rg;
+  c.beginPath();
+  c.moveTo(280, 1480);
+  c.lineTo(800, 1480);
+  c.lineTo(1060, 1920);
+  c.lineTo(20, 1920);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = '#ffe066';
+  c.lineWidth = 8;
+  c.stroke();
+
+  // Sweeping spotlight beams
+  [-1, 1].forEach((dir, i) => {
+    const sweep = Math.sin(t * 2 + i * 1.4) * 140;
+    const lg = c.createLinearGradient(540 + dir * 320, 0, 540 + sweep, 1700);
+    lg.addColorStop(0, 'rgba(255,245,190,.35)');
+    lg.addColorStop(1, 'rgba(255,245,190,0)');
+    c.fillStyle = lg;
+    c.beginPath();
+    c.moveTo(540 + dir * 340, 0);
+    c.lineTo(540 + dir * 240, 0);
+    c.lineTo(540 + sweep + 210, 1750);
+    c.lineTo(540 + sweep - 210, 1750);
+    c.closePath();
+    c.fill();
+  });
+
+  // Runway bulb dots along catwalk sides
+  for (let i = 0; i < 8; i++) {
+    const f = i / 7;
+    const y = lerp(1500, 1890, f);
+    const lx = lerp(286, 40, f);
+    const rx = lerp(794, 1040, f);
+    const pulse = 0.55 + 0.45 * Math.sin(t * 7 - i * 0.8);
+    c.fillStyle = rgba('#fff6cc', pulse);
+    ell(c, lx, y, 8 + f * 5, 8 + f * 5);
+    c.fill();
+    ell(c, rx, y, 8 + f * 5, 8 + f * 5);
+    c.fill();
+  }
+
+  // Camera flashes
+  const flash = Math.max(0, Math.sin(t * 9.5) - 0.72) * 3.5;
+  if (flash > 0) {
+    for (let i = 0; i < Math.round(4 * magic); i++) {
+      const fx = 120 + h2(i, Math.floor(t * 5)) * 840;
+      const fy = 1520 + h2(i + 9, Math.floor(t * 5)) * 320;
+      c.fillStyle = rgba('#ffffff', flash * 0.7);
+      starPath(c, fx, fy, 16, 4, 0.35);
+      c.fill();
+    }
+  }
+  c.restore();
+}
+
 export const AnimationEngine = {
   render(
     c: CanvasRenderingContext2D,
     t: number,
     cfg: MakeoverConfig,
     settings: StudioSettings,
-    steps: TimelineStep[]
+    steps: TimelineStep[],
+    extra?: { cfgB?: MakeoverConfig }
   ) {
-    const dur = steps[steps.length - 1].start + steps[steps.length - 1].dur;
+    const dur = steps.length ? steps[steps.length - 1].start + steps[steps.length - 1].dur : 90;
+    const mode = settings.mode || 'transformacao';
+
+    // MODO 5: ANTES E DEPOIS EM TELA DIVIDIDA
+    if (mode === 'antesDepois') {
+      const splitX = clamp(settings.splitRatio ?? 0.5, 0.12, 0.88) * 1080;
+      const stBefore = TimelineEngine.computeState(cfg, steps, 0.05, settings);
+      const stAfter = TimelineEngine.computeState(cfg, steps, dur, settings);
+      c.save();
+      c.clearRect(0, 0, 1080, 1920);
+      SceneManager.draw(c, cfg.scene, t, settings.magic);
+
+      // Left half: Antes
+      c.save();
+      c.beginPath();
+      c.rect(0, 0, splitX, 1920);
+      c.clip();
+      CharacterEngine.draw(c, stBefore, t);
+      c.restore();
+
+      // Right half: Depois
+      c.save();
+      c.beginPath();
+      c.rect(splitX, 0, 1080 - splitX, 1920);
+      c.clip();
+      CharacterEngine.draw(c, stAfter, t);
+      FX.hearts(c, t, t + 1, settings.magic * 0.65);
+      c.restore();
+
+      // Divider line & drag handle visual
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = 6;
+      c.beginPath();
+      c.moveTo(splitX, 120);
+      c.lineTo(splitX, 1820);
+      c.stroke();
+      c.fillStyle = '#ff5fa2';
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = 5;
+      ell(c, splitX, 940, 34, 34);
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#ffffff';
+      c.font = '800 26px "Baloo 2", sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('◀▶', splitX, 941);
+
+      if (settings.hud) {
+        c.font = '800 38px "Baloo 2", sans-serif';
+        const drawTag = (tx: number, label: string, bg: string) => {
+          c.fillStyle = bg;
+          rr(c, tx - 110, 128, 220, 66, 33);
+          c.fill();
+          c.strokeStyle = '#ffffff';
+          c.lineWidth = 3;
+          c.stroke();
+          c.fillStyle = '#ffffff';
+          c.fillText(label, tx, 162);
+        };
+        drawTag(210, '✨ ANTES', 'rgba(90,50,90,.78)');
+        drawTag(870, '💖 DEPOIS', 'rgba(232,62,140,.88)');
+      }
+      c.restore();
+      return;
+    }
+
+    // MODO 4: BATALHA DE LOOKS (DUAS BONECAS, SEM PEDIR VOTO)
+    if (mode === 'batalha') {
+      const cfgB = extra?.cfgB || RandomGenerator.applyTheme(ProductLibrary.themes[1]);
+      const stepsB = TimelineEngine.build(cfgB, dur);
+      const stA = TimelineEngine.computeState(cfg, steps, t, settings);
+      const stB = TimelineEngine.computeState(cfgB, stepsB, t, settings);
+      const chA = ProductLibrary.chars[cfg.char] || ProductLibrary.chars.mia;
+      const chB = ProductLibrary.chars[cfgB.char] || ProductLibrary.chars.luna;
+
+      c.save();
+      c.clearRect(0, 0, 1080, 1920);
+      SceneManager.draw(c, cfg.scene, t, settings.magic);
+
+      // Soft spotlight podiums for A and B
+      c.fillStyle = 'rgba(255,255,255,.22)';
+      ell(c, 285, 1480, 210, 44);
+      c.fill();
+      ell(c, 795, 1480, 210, 44);
+      c.fill();
+
+      // Boneca A (esquerda)
+      c.save();
+      c.translate(285, 960);
+      c.scale(0.56, 0.56);
+      c.translate(-540, -960);
+      CharacterEngine.draw(c, stA, t);
+      c.restore();
+
+      // Boneca B (direita)
+      c.save();
+      c.translate(795, 960);
+      c.scale(0.56, 0.56);
+      c.translate(-540, -960);
+      CharacterEngine.draw(c, stB, t + 0.6);
+      c.restore();
+
+      if (stA.celebrate > 0 || stB.celebrate > 0) {
+        FX.confetti(c, t, settings.magic * 0.7);
+      }
+
+      if (settings.hud) {
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.font = '800 54px "Baloo 2", sans-serif';
+        c.fillStyle = 'rgba(42,16,42,.66)';
+        rr(c, 150, 96, 780, 90, 45);
+        c.fill();
+        c.strokeStyle = 'rgba(255,201,77,.85)';
+        c.lineWidth = 4;
+        c.stroke();
+        c.fillStyle = '#ffffff';
+        c.fillText('👯 Batalha de Looks • A × B', 540, 142);
+
+        const drawLabel = (x: number, title: string, themeName: string, col: string) => {
+          c.fillStyle = 'rgba(255,255,255,.88)';
+          rr(c, x - 190, 1560, 380, 110, 28);
+          c.fill();
+          c.strokeStyle = col;
+          c.lineWidth = 4;
+          c.stroke();
+          c.font = '800 38px "Baloo 2", sans-serif';
+          c.fillStyle = '#4a2340';
+          c.fillText(title, x, 1598);
+          c.font = '700 26px "Baloo 2", sans-serif';
+          c.fillStyle = '#754a68';
+          c.fillText(themeName, x, 1640);
+        };
+        drawLabel(285, `Look A · ${chA.name}`, cfg.theme || 'Estilo A', '#ff5fa2');
+        drawLabel(795, `Look B · ${chB.name}`, cfgB.theme || 'Estilo B', '#8f5fe8');
+      }
+      c.restore();
+      return;
+    }
+
+    // MODO 6: DESFILE FINAL COM PASSARELA E CONFETE
+    if (mode === 'desfile') {
+      const stWalk = TimelineEngine.computeState(cfg, steps, dur, settings);
+      const walkBounce = Math.abs(Math.sin(t * 4.2)) * 18;
+      const walkSway = Math.sin(t * 2.1) * 18;
+      stWalk.headTilt = Math.sin(t * 2.1) * 0.055;
+      stWalk.pose = 1;
+      stWalk.smile = 1;
+
+      c.save();
+      c.clearRect(0, 0, 1080, 1920);
+      SceneManager.draw(c, cfg.scene, t, settings.magic);
+      drawRunwayStage(c, t, settings.magic);
+
+      c.save();
+      c.translate(540 + walkSway, 920 - walkBounce);
+      c.scale(settings.zoom * 0.96, settings.zoom * 0.96);
+      c.translate(-540, -940);
+      CharacterEngine.draw(c, stWalk, t);
+      c.restore();
+
+      FX.confetti(c, t + 1.5, Math.max(1, settings.magic * 1.2));
+      FX.hearts(c, t, t + 2, settings.magic);
+
+      if (settings.hud) {
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.font = '800 72px "Baloo 2", sans-serif';
+        c.shadowColor = 'rgba(232,62,140,.65)';
+        c.shadowBlur = 22;
+        c.fillStyle = '#ffffff';
+        c.fillText('👠 Desfile Final ✨', 540, 180);
+        c.shadowBlur = 0;
+        c.font = '700 40px "Baloo 2", sans-serif';
+        c.fillStyle = '#ffe9a0';
+        const ch = ProductLibrary.chars[cfg.char] || ProductLibrary.chars.mia;
+        c.fillText(`${ch.name} • ${cfg.theme || 'Passarela VIP'}`, 540, 250);
+      }
+      c.restore();
+      return;
+    }
+
+    // MODOS 1, 2, 3: TRANSFORMAÇÃO COMPLETA (COM CORTINA), LOOK SURPRESA E DESAFIO DA COR
     const st = TimelineEngine.computeState(cfg, steps, t, settings);
     c.save();
     c.clearRect(0, 0, 1080, 1920);
@@ -690,7 +1024,7 @@ export const AnimationEngine = {
       let colr: string | null = null;
       if (step.id === 'sombra') colr = (ProductLibrary.shadowColors[cfg.shadow.color] || ProductLibrary.shadowColors.rosa).c;
       if (step.id === 'batom' || step.id === 'lapisLabial' || step.id === 'lipTint')
-        colr = (ProductLibrary.lipColors[cfg.lip.color] || ProductLibrary.lipColors.rosa).c;
+        colr = (ProductLibrary.lipColors[cfg.lip.color] || ProductLibrary.lipColors.vermelho).c;
       if (step.id === 'blush') colr = (ProductLibrary.blushColors[cfg.blush] || ProductLibrary.blushColors.rosa).c;
       c.save();
       c.translate(pose.x, pose.y);
@@ -758,6 +1092,19 @@ export const AnimationEngine = {
       if (st.celebrate > 0.5) FX.confetti(c, t - (rev.start + rev.dur * 0.5), settings.magic);
     }
     c.restore();
+
+    // Cortina animada no modo Transformação Completa
+    if (mode === 'transformacao') {
+      const u = (t / dur) * 90;
+      let openFrac = 1;
+      if (u < 2.2) {
+        openFrac = sm(u, 0.25, 2.2);
+      } else if (u >= 81.5 && u <= 85.4) {
+        if (u < 83.1) openFrac = 1 - sm(u, 81.5, 83.0);
+        else openFrac = sm(u, 83.2, 85.2);
+      }
+      drawCurtains(c, openFrac);
+    }
 
     if (settings.hud) this.drawHUD(c, st, steps, t, dur, cfg);
   },
@@ -828,7 +1175,7 @@ export const AnimationEngine = {
       let dot = '#ffc94d';
       if (step.cat === 'olhos') dot = (ProductLibrary.shadowColors[cfg.shadow.color] || ProductLibrary.shadowColors.rosa).c;
       if (step.cat === 'blush') dot = (ProductLibrary.blushColors[cfg.blush] || ProductLibrary.blushColors.rosa).c;
-      if (step.cat === 'labios') dot = (ProductLibrary.lipColors[cfg.lip.color] || ProductLibrary.lipColors.rosa).c;
+      if (step.cat === 'labios') dot = (ProductLibrary.lipColors[cfg.lip.color] || ProductLibrary.lipColors.vermelho).c;
       c.fillStyle = dot;
       ell(c, 540 - tw / 2 + 42, 1749, 14, 14);
       c.fill();

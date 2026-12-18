@@ -4,44 +4,29 @@ export const SceneManager = {
   cache: {} as Record<string, HTMLCanvasElement>,
   pal(id: string) {
     switch (id) {
-      case 'princesa':
+      case 'castelo':
         return {
-          wallTop: '#fff0dc',
-          wallBot: '#ffe3c2',
+          wallTop: '#f8e8ff',
+          wallBot: '#e3c6ff',
           frame: '#ffc94d',
-          frame2: '#e8a020',
-          glassTop: '#fff8ec',
-          glassBot: '#ffeccc',
-          counter: '#f7c98a',
-          counter2: '#e8a95f',
+          frame2: '#d98c16',
+          glassTop: '#fff9ec',
+          glassBot: '#ffe6c7',
+          counter: '#e9c088',
+          counter2: '#c9934c',
           bulb: '#fff3c4',
-          accent: '#e8a020',
         };
-      case 'estudio':
+      case 'fundoDoMar':
         return {
-          wallTop: '#3f2f66',
-          wallBot: '#2a4a7a',
-          frame: '#5fc4ff',
-          frame2: '#8f5fe8',
-          glassTop: '#4a3f7a',
-          glassBot: '#33549a',
-          counter: '#3a2f5f',
-          counter2: '#2a2050',
-          bulb: '#a0e8ff',
-          accent: '#5fc4ff',
-        };
-      case 'magico':
-        return {
-          wallTop: '#2a1a4a',
-          wallBot: '#4a2a6e',
-          frame: '#b98fff',
-          frame2: '#8f5fe8',
-          glassTop: '#3a2a5e',
-          glassBot: '#54348a',
-          counter: '#3a2560',
-          counter2: '#2a1a4a',
-          bulb: '#ffd7f5',
-          accent: '#b98fff',
+          wallTop: '#166d96',
+          wallBot: '#093452',
+          frame: '#7ef5e3',
+          frame2: '#2eb5a8',
+          glassTop: '#2498b8',
+          glassBot: '#0d4e73',
+          counter: '#176d85',
+          counter2: '#0d3f59',
+          bulb: '#b8fff3',
         };
       case 'jardim':
         return {
@@ -54,7 +39,66 @@ export const SceneManager = {
           counter: '#b6e3c6',
           counter2: '#82c79d',
           bulb: '#fff6cc',
-          accent: '#4fd8b8',
+        };
+      case 'espaco':
+        return {
+          wallTop: '#0d0724',
+          wallBot: '#291554',
+          frame: '#b98fff',
+          frame2: '#5fc4ff',
+          glassTop: '#1b0f3d',
+          glassBot: '#381e70',
+          counter: '#24144f',
+          counter2: '#130930',
+          bulb: '#a8f0ff',
+        };
+      case 'natal':
+        return {
+          wallTop: '#1c4230',
+          wallBot: '#0e241b',
+          frame: '#ffc94d',
+          frame2: '#d62839',
+          glassTop: '#275740',
+          glassBot: '#153325',
+          counter: '#7d1e2b',
+          counter2: '#4d0f18',
+          bulb: '#ffe89e',
+        };
+      case 'festaDoCha':
+        return {
+          wallTop: '#fff3f0',
+          wallBot: '#ffd6e6',
+          frame: '#a8e6cf',
+          frame2: '#ff8fc7',
+          glassTop: '#fff9fb',
+          glassBot: '#ffe6f0',
+          counter: '#ffd9c2',
+          counter2: '#ffb8a8',
+          bulb: '#fff3c4',
+        };
+      case 'praia':
+        return {
+          wallTop: '#8ae2ff',
+          wallBot: '#46b8e8',
+          frame: '#ffd166',
+          frame2: '#f79d42',
+          glassTop: '#b5f0ff',
+          glassBot: '#69d2f5',
+          counter: '#f7d694',
+          counter2: '#e3b364',
+          bulb: '#fff7cc',
+        };
+      case 'arcoiris':
+        return {
+          wallTop: '#ffd9f0',
+          wallBot: '#cde8ff',
+          frame: '#ffffff',
+          frame2: '#b98fff',
+          glassTop: '#fff6fc',
+          glassBot: '#e3f4ff',
+          counter: '#ffc9e3',
+          counter2: '#b9a6ff',
+          bulb: '#fff6bd',
         };
       case 'passarela':
         return {
@@ -67,7 +111,6 @@ export const SceneManager = {
           counter: '#361942',
           counter2: '#210c2b',
           bulb: '#fff4d6',
-          accent: '#ffc94d',
         };
       case 'rosa':
       default:
@@ -81,7 +124,6 @@ export const SceneManager = {
           counter: '#ffb1d4',
           counter2: '#ff8fc7',
           bulb: '#ffe9a0',
-          accent: '#ff5fa2',
         };
     }
   },
@@ -98,20 +140,20 @@ export const SceneManager = {
     c.fillStyle = wg;
     c.fillRect(0, 0, 1080, 1920);
 
-    c.fillStyle =
-      id === 'magico' || id === 'estudio' || id === 'passarela'
-        ? 'rgba(255,255,255,.06)'
-        : 'rgba(255,255,255,.28)';
+    // Padrão sutil de fundo
+    const darkBg = ['fundoDoMar', 'espaco', 'natal', 'passarela'].includes(id);
+    c.fillStyle = darkBg ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.28)';
     for (let yy = 0; yy < 16; yy++)
       for (let xx = 0; xx < 9; xx++) {
         const x = xx * 130 + (yy % 2 ? 65 : 0);
         const y = yy * 120 + 40;
-        if (id === 'magico' || id === 'passarela') {
+        if (id === 'espaco' || id === 'passarela' || id === 'natal') {
           starPath(c, x, y, 7);
           c.fill();
-        } else if (id === 'estudio') {
-          c.fillRect(x - 5, y - 5, 10, 10);
-        } else if (id === 'jardim') {
+        } else if (id === 'fundoDoMar') {
+          ell(c, x, y, 7, 7);
+          c.fill();
+        } else if (id === 'jardim' || id === 'praia') {
           ell(c, x, y, 8, 5);
           c.fill();
         } else {
@@ -120,7 +162,41 @@ export const SceneManager = {
         }
       }
 
-    // espelho
+    // Elementos específicos de cada cenário atrás do espelho
+    if (id === 'arcoiris') {
+      const rCols = ['#ff5fa2', '#ff9d2e', '#ffc94d', '#4fd8b8', '#5fc4ff', '#9b5de5'];
+      rCols.forEach((rc, i) => {
+        c.strokeStyle = rgba(rc, 0.52);
+        c.lineWidth = 34;
+        c.beginPath();
+        c.arc(540, 720, 520 - i * 32, Math.PI, TAU);
+        c.stroke();
+      });
+    }
+    if (id === 'praia') {
+      // horizonte do mar + sol dourado
+      c.fillStyle = '#2ec4b6';
+      c.fillRect(0, 1180, 1080, 500);
+      c.fillStyle = '#ffe066';
+      ell(c, 900, 220, 90, 90);
+      c.fill();
+    }
+    if (id === 'espaco') {
+      // planeta com anel
+      c.fillStyle = '#ff8fc7';
+      ell(c, 160, 240, 68, 68);
+      c.fill();
+      c.strokeStyle = '#ffc94d';
+      c.lineWidth = 10;
+      c.beginPath();
+      c.ellipse(160, 240, 116, 26, -0.3, 0, TAU);
+      c.stroke();
+      c.fillStyle = '#5fc4ff';
+      ell(c, 920, 320, 44, 44);
+      c.fill();
+    }
+
+    // Moldura do espelho
     rr(c, 182, 306, 716, 1330, 330);
     c.fillStyle = P.frame;
     c.fill();
@@ -134,59 +210,23 @@ export const SceneManager = {
     c.fillStyle = gg;
     c.fill();
 
-    if (id === 'princesa') {
+    if (id === 'castelo') {
       c.strokeStyle = '#ffc94d';
-      c.lineWidth = 10;
+      c.lineWidth = 12;
       c.beginPath();
-      c.moveTo(430, 318);
-      c.quadraticCurveTo(540, 240, 650, 318);
+      c.moveTo(390, 318);
+      c.lineTo(440, 230);
+      c.lineTo(490, 286);
+      c.lineTo(540, 210);
+      c.lineTo(590, 286);
+      c.lineTo(640, 230);
+      c.lineTo(690, 318);
       c.stroke();
-      c.fillStyle = '#ffc94d';
-      heartPath(c, 540, 258, 26);
-      c.fill();
-      [
-        [0, 1],
-        [1080, -1],
-      ].forEach(([x0, s]) => {
-        const cg = c.createLinearGradient(x0, 0, x0 + s * 220, 0);
-        cg.addColorStop(0, '#ff9dc0');
-        cg.addColorStop(1, 'rgba(255,157,192,0)');
-        c.fillStyle = cg;
-        c.beginPath();
-        c.moveTo(x0, 0);
-        c.quadraticCurveTo(x0 + s * 200, 300, x0 + s * 120, 900);
-        c.quadraticCurveTo(x0 + s * 180, 1400, x0 + s * 60, 1920);
-        c.lineTo(x0, 1920);
-        c.closePath();
-        c.fill();
-      });
-    }
-    if (id === 'estudio') {
-      c.strokeStyle = 'rgba(95,196,255,.35)';
-      c.lineWidth = 4;
-      for (let i = 0; i < 4; i++) {
-        c.beginPath();
-        c.moveTo(60 + i * 40, 120);
-        c.lineTo(140 + i * 40, 40);
-        c.stroke();
-        c.beginPath();
-        c.moveTo(1020 - i * 40, 120);
-        c.lineTo(940 - i * 40, 40);
-        c.stroke();
-      }
-    }
-    if (id === 'magico') {
-      c.fillStyle = '#fff3c4';
-      c.beginPath();
-      c.arc(950, 150, 58, 0, TAU);
-      c.fill();
-      c.fillStyle = P.wallTop;
-      c.beginPath();
-      c.arc(972, 138, 52, 0, TAU);
+      c.fillStyle = '#ff8fc7';
+      heartPath(c, 540, 262, 22);
       c.fill();
     }
     if (id === 'jardim') {
-      // guirlanda de flores e folhas ao redor do topo do espelho
       const flCols = ['#ff8fc7', '#ffc94d', '#b98fff', '#ff5fa2'];
       for (let i = 0; i < 11; i++) {
         const a = Math.PI * (0.08 + (0.84 * i) / 10);
@@ -209,8 +249,71 @@ export const SceneManager = {
         c.fill();
       }
     }
+    if (id === 'natal') {
+      // pinheiro estilizado lateral e guirlanda festiva
+      c.fillStyle = '#1e6b43';
+      [
+        [100, 1180, 110],
+        [100, 1300, 130],
+        [100, 1440, 150],
+      ].forEach(([tx, ty, tw]) => {
+        c.beginPath();
+        c.moveTo(tx, ty - 140);
+        c.lineTo(tx - tw, ty);
+        c.lineTo(tx + tw, ty);
+        c.closePath();
+        c.fill();
+      });
+      c.fillStyle = '#ffc94d';
+      starPath(c, 100, 1030, 26);
+      c.fill();
+      [
+        [70, 1220, '#ff4d6d'],
+        [120, 1280, '#ffc94d'],
+        [60, 1360, '#5fc4ff'],
+        [130, 1410, '#ff4d6d'],
+      ].forEach(([bx, by, bc]) => {
+        c.fillStyle = bc as string;
+        ell(c, bx as number, by as number, 14, 14);
+        c.fill();
+      });
+    }
+    if (id === 'festaDoCha') {
+      // bandeirolas coloridas no topo
+      const bCols = ['#ff8fc7', '#a8e6cf', '#ffc94d', '#b98fff'];
+      for (let i = 0; i < 10; i++) {
+        const x = 40 + i * 106;
+        c.fillStyle = bCols[i % bCols.length];
+        c.beginPath();
+        c.moveTo(x, 82);
+        c.lineTo(x + 84, 82);
+        c.lineTo(x + 42, 160);
+        c.closePath();
+        c.fill();
+      }
+    }
+    if (id === 'fundoDoMar') {
+      // corais nas laterais
+      [
+        [72, 1660, '#ff6fae'],
+        [130, 1670, '#ff9d2e'],
+        [980, 1660, '#ff6fae'],
+        [930, 1670, '#b98fff'],
+      ].forEach(([cx, cy, col]) => {
+        c.strokeStyle = col as string;
+        c.lineWidth = 22;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(cx as number, cy as number);
+        c.lineTo(cx as number, (cy as number) - 180);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(cx as number, (cy as number) - 90);
+        c.lineTo((cx as number) - 36, (cy as number) - 150);
+        c.stroke();
+      });
+    }
     if (id === 'passarela') {
-      // feixes de holofotes no topo
       c.fillStyle = 'rgba(255,201,77,.10)';
       c.beginPath();
       c.moveTo(140, 0);
@@ -226,34 +329,7 @@ export const SceneManager = {
       c.fill();
     }
 
-    const bottles = ['#ff5fa2', '#ffc94d', '#5fc4ff', '#b98fff', '#4fd8b8', '#ff9d2e'];
-    [
-      [36, 560],
-      [912, 560],
-      [36, 830],
-      [912, 830],
-    ].forEach(([sx, sy], si) => {
-      c.fillStyle =
-        id === 'estudio' || id === 'magico' || id === 'passarela'
-          ? 'rgba(255,255,255,.22)'
-          : 'rgba(255,255,255,.75)';
-      rr(c, sx, sy + 92, 132, 14, 7);
-      c.fill();
-      for (let i = 0; i < 3; i++) {
-        const bx = sx + 16 + i * 40;
-        const colr = bottles[(si * 3 + i) % 6];
-        c.fillStyle = colr;
-        rr(c, bx, sy + 30 + (i % 2) * 14, 26, 62 - (i % 2) * 14, 8);
-        c.fill();
-        c.fillStyle = 'rgba(255,255,255,.65)';
-        rr(c, bx + 4, sy + 22 + (i % 2) * 14, 18, 12, 4);
-        c.fill();
-        c.fillStyle = 'rgba(255,255,255,.35)';
-        rr(c, bx + 4, sy + 40 + (i % 2) * 14, 7, 34, 3);
-        c.fill();
-      }
-    });
-
+    // Bancada e frascos
     const cg = c.createLinearGradient(0, 1660, 0, 1920);
     cg.addColorStop(0, P.counter);
     cg.addColorStop(1, P.counter2);
@@ -263,36 +339,7 @@ export const SceneManager = {
     rr(c, 0, 1660, 1080, 22, 10);
     c.fill();
 
-    c.fillStyle = 'rgba(255,255,255,.8)';
-    rr(c, 64, 1596, 74, 72, 12);
-    c.fill();
-    [
-      ['#ff5fa2', 78],
-      ['#b98fff', 100],
-      ['#5fc4ff', 122],
-    ].forEach(([colr, x]) => {
-      c.strokeStyle = colr as string;
-      c.lineWidth = 8;
-      c.lineCap = 'round';
-      c.beginPath();
-      c.moveTo(x as number, 1600);
-      c.lineTo((x as number) - 6, 1548);
-      c.stroke();
-      c.fillStyle = colr as string;
-      ell(c, (x as number) - 7, 1542, 10, 14);
-      c.fill();
-    });
-    c.fillStyle = '#ff8fc7';
-    rr(c, 936, 1606, 58, 62, 14);
-    c.fill();
-    c.fillStyle = '#ffc94d';
-    rr(c, 952, 1586, 26, 24, 6);
-    c.fill();
-    c.fillStyle = 'rgba(255,255,255,.5)';
-    ell(c, 952, 1626, 9, 14);
-    c.fill();
-
-    c.strokeStyle = 'rgba(74,35,64,.35)';
+    c.strokeStyle = 'rgba(74,35,64,.3)';
     c.lineWidth = 4;
     c.beginPath();
     c.moveTo(0, 70);
@@ -323,31 +370,12 @@ export const SceneManager = {
     c.drawImage(this.staticLayer(id), 0, 0);
     const P = this.pal(id);
 
-    c.save();
-    rr(c, 222, 346, 636, 1250, 296);
-    c.clip();
-    const shx = ((t * 60) % 1600) - 300;
-    const sg = c.createLinearGradient(shx, 0, shx + 260, 0);
-    sg.addColorStop(0, 'rgba(255,255,255,0)');
-    sg.addColorStop(0.5, 'rgba(255,255,255,.14)');
-    sg.addColorStop(1, 'rgba(255,255,255,0)');
-    c.fillStyle = sg;
-    c.save();
-    c.rotate(-0.28);
-    c.fillRect(-400, 0, 2200, 2400);
-    c.restore();
-    c.restore();
-
     this.bulbPos().forEach((p, i) => {
       const tw = 0.55 + 0.45 * Math.sin(t * 2.2 + i * 1.3);
       soft(c, p[0], p[1], 34, P.bulb, 0.5 * tw);
       c.fillStyle = mix(P.bulb, '#ffffff', tw * 0.6);
       ell(c, p[0], p[1], 13, 13);
       c.fill();
-      c.strokeStyle = 'rgba(74,35,64,.25)';
-      c.lineWidth = 2.5;
-      ell(c, p[0], p[1], 13, 13);
-      c.stroke();
     });
 
     for (let i = 0; i < 9; i++) {
@@ -356,98 +384,17 @@ export const SceneManager = {
       const y = 70 + Math.sin(Math.PI * f) * 112 + Math.sin(t * 1.4 + i) * 5;
       const tw = 0.5 + 0.5 * Math.sin(t * 3 + i * 2.4);
       const colr = ['#ff5fa2', '#ffc94d', '#5fc4ff', '#b98fff', '#4fd8b8'][i % 5];
-      c.strokeStyle = 'rgba(74,35,64,.3)';
-      c.lineWidth = 3;
-      c.beginPath();
-      c.moveTo(x, y - 14);
-      c.lineTo(x, y + 8);
-      c.stroke();
       soft(c, x, y + 16, 26, colr, 0.55 * tw * magic);
       c.fillStyle = mix(colr, '#ffffff', tw * 0.5);
       ell(c, x, y + 16, 10, 12);
       c.fill();
     }
 
-    if (id === 'princesa') {
-      c.save();
-      c.translate(540, 0);
-      c.rotate(Math.sin(t * 0.8) * 0.03);
-      c.strokeStyle = '#e8a020';
-      c.lineWidth = 6;
-      c.beginPath();
-      c.moveTo(0, 0);
-      c.lineTo(0, 86);
-      c.stroke();
-      c.beginPath();
-      c.moveTo(-96, 110);
-      c.quadraticCurveTo(0, 160, 96, 110);
-      c.stroke();
-      [
-        [-96, 110],
-        [0, 138],
-        [96, 110],
-      ].forEach((p) => {
-        soft(c, p[0], p[1] + 16, 26, '#fff3c4', 0.7);
-        c.fillStyle = '#fff3c4';
-        ell(c, p[0], p[1] + 14, 9, 12);
-        c.fill();
-        c.fillStyle = 'rgba(255,240,200,.85)';
-        c.beginPath();
-        c.moveTo(p[0], p[1] + 30);
-        c.lineTo(p[0] - 7, p[1] + 44);
-        c.lineTo(p[0], p[1] + 58);
-        c.lineTo(p[0] + 7, p[1] + 44);
-        c.closePath();
-        c.fill();
-      });
-      c.restore();
-    }
-    if (id === 'estudio') {
-      const hue = (t * 30) % 360;
-      c.save();
-      rr(c, 0, 1660, 1080, 14, 7);
-      c.fillStyle = `hsla(${hue},90%,65%,.8)`;
-      c.fill();
-      c.restore();
-      soft(c, 540, 980, 560, '#5fc4ff', 0.06 + 0.04 * Math.sin(t * 1.5));
-    }
-    if (id === 'magico') {
-      for (let i = 0; i < 3; i++) {
-        c.save();
-        c.globalAlpha = 0.1 + 0.05 * Math.sin(t + i * 2);
-        const ag = c.createLinearGradient(0, 200 + i * 160, 1080, 420 + i * 160);
-        ag.addColorStop(0, '#ff8fc7');
-        ag.addColorStop(0.5, '#b98fff');
-        ag.addColorStop(1, '#5fc4ff');
-        c.fillStyle = ag;
-        c.beginPath();
-        c.moveTo(0, 260 + i * 170);
-        for (let x = 0; x <= 1080; x += 60)
-          c.lineTo(x, 260 + i * 170 + Math.sin(x * 0.006 + t * 0.7 + i * 2) * 46);
-        c.lineTo(1080, 360 + i * 170);
-        for (let x = 1080; x >= 0; x -= 60)
-          c.lineTo(x, 360 + i * 170 + Math.sin(x * 0.006 + t * 0.7 + i * 2) * 46);
-        c.closePath();
-        c.fill();
-        c.restore();
-      }
-      for (let i = 0; i < 26; i++) {
-        const x = h2(i, 31) * 1080;
-        const y = h2(i, 47) * 500;
-        const tw = Math.abs(Math.sin(t * 2 + i * 1.7));
-        c.fillStyle = rgba('#ffffff', 0.5 * tw);
-        starPath(c, x, y, 3 + tw * 3, 4, 0.4);
-        c.fill();
-      }
-    }
     if (id === 'passarela') {
-      // flashes sutis de câmera nas laterais
       for (let i = 0; i < 5; i++) {
         const pulse = Math.pow(Math.max(0, Math.sin(t * 3.1 + i * 1.9)), 12);
         if (pulse > 0.05) {
-          const fx = i % 2 ? 960 : 120;
-          const fy = 420 + i * 220;
-          soft(c, fx, fy, 110, '#ffffff', pulse * 0.7 * magic);
+          soft(c, i % 2 ? 960 : 120, 420 + i * 220, 110, '#ffffff', pulse * 0.7 * magic);
         }
       }
     }
@@ -456,25 +403,33 @@ export const SceneManager = {
     for (let i = 0; i < n; i++) {
       const sp = 14 + h2(i, 3) * 30;
       const x = h2(i, 1) * 1080 + Math.sin(t * 0.6 + i) * 24;
-      const y = id === 'jardim' ? ((h2(i, 2) * 1920 + t * sp) % 2000) - 40 : 1920 - ((h2(i, 2) * 1920 + t * sp) % 2000);
+      const falling = id === 'jardim' || id === 'natal';
+      const y = falling
+        ? ((h2(i, 2) * 1920 + t * sp) % 2000) - 40
+        : 1920 - ((h2(i, 2) * 1920 + t * sp) % 2000);
       const tw = 0.3 + 0.7 * Math.abs(Math.sin(t * 1.8 + i * 2.3));
       const colr =
-        id === 'magico'
-          ? '#ffd7f5'
-          : id === 'estudio'
-            ? '#a0e8ff'
+        id === 'espaco'
+          ? '#a0e8ff'
+          : id === 'fundoDoMar'
+            ? '#b8fff3'
             : id === 'jardim'
               ? '#ff9ec4'
               : '#ffffff';
-      c.fillStyle = rgba(colr, 0.4 * tw * magic);
-      if (id === 'jardim') {
+      c.fillStyle = rgba(colr, 0.45 * tw * magic);
+      if (id === 'fundoDoMar') {
+        c.strokeStyle = rgba('#ffffff', 0.45 * tw);
+        c.lineWidth = 2;
+        ell(c, x, y, 8 + h2(i, 4) * 10, 8 + h2(i, 4) * 10);
+        c.stroke();
+      } else if (id === 'jardim') {
         ell(c, x, y, 7, 4);
         c.fill();
       } else if (i % 5 === 0) {
         starPath(c, x, y, 5, 4, 0.4);
         c.fill();
       } else {
-        ell(c, x, y, 3, 3);
+        ell(c, x, y, 3.5, 3.5);
         c.fill();
       }
     }
