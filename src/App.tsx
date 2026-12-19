@@ -21,6 +21,8 @@ import {
   drawStickerThumb,
   drawAccThumb,
 } from './engine/thumbnails';
+import { YoutubeSeoPanel } from './components/YoutubeSeoPanel';
+import { copyTextSafe, generateYoutubeKidsSeo } from './engine/youtubeSeo';
 
 const STORAGE_KEY = 'salao-magico-v3';
 
@@ -186,6 +188,7 @@ const STUDIO_MODES: { id: StudioMode; icon: string; label: string; hint: string 
 
 const TABS = [
   { id: 'temas', label: '✨ Temas' },
+  { id: 'seo', label: '🚀 SEO Kids' },
   { id: 'bonecas', label: '👧 Bonecas' },
   { id: 'skincare', label: '🫧 Skincare' },
   { id: 'base', label: '🧴 Base' },
@@ -560,12 +563,22 @@ export default function App() {
     AudioManager.stopLive();
 
     try {
+      const seoQuick = generateYoutubeKidsSeo({
+        cfg,
+        cfgB,
+        settings: { ...settings },
+        steps,
+        language: 'pt',
+        chapterMode: 'cenas',
+        importedAudioName: importedName,
+      });
       await VideoExporter.export({
         fps: settings.fps,
         dur: settings.dur,
         cfg,
         cfgB,
         settings: { ...settings },
+        fileName: seoQuick.fileName,
         onProgress: (phase, frac, detail, eta) => {
           setExpFrac(frac);
           setExpPhase(
@@ -1769,6 +1782,18 @@ export default function App() {
                 </div>
               </div>
             )}
+
+            {activeTab === 'seo' && (
+              <YoutubeSeoPanel
+                cfg={cfg}
+                cfgB={cfgB}
+                settings={settings}
+                steps={steps}
+                importedAudioName={importedName}
+                onSeek={(sec) => seek(sec, true)}
+                onToast={showToast}
+              />
+            )}
           </div>
 
           <div className="export-bar">
@@ -1797,11 +1822,21 @@ export default function App() {
                 <option value={60}>60 FPS</option>
               </select>
             </div>
-            <button className="btn gold big" onClick={openExportModal}>
-              🎬 EXPORTAR MP4 · 1080×1920
-            </button>
+            <div className="flex gap-2">
+              <button className="btn gold big flex-1" onClick={openExportModal}>
+                🎬 EXPORTAR MP4 · 1080×1920
+              </button>
+              <button
+                type="button"
+                className="btn soft"
+                title="Abrir SEO pronto para YouTube Kids"
+                onClick={() => setActiveTab('seo')}
+              >
+                🚀 SEO
+              </button>
+            </div>
             <div className="export-note">
-              MP4 real (H.264 + AAC) gerado no navegador com WebCodecs + mp4-muxer. Durações longas levam mais tempo para codificar.
+              MP4 real (H.264 + AAC) com nome de arquivo SEO pronto para YouTube Kids. Durações longas levam mais tempo para codificar.
             </div>
           </div>
         </aside>
@@ -1905,9 +1940,34 @@ export default function App() {
                 </button>
               )}
               {exportState === 'done' && (
-                <button className="btn big" onClick={() => VideoExporter.download()}>
-                  ⬇️ Baixar MP4
-                </button>
+                <>
+                  <button className="btn big" onClick={() => VideoExporter.download()}>
+                    ⬇️ Baixar MP4
+                  </button>
+                  <button
+                    type="button"
+                    className="btn soft"
+                    onClick={async () => {
+                      const pack = generateYoutubeKidsSeo({
+                        cfg,
+                        cfgB,
+                        settings,
+                        steps,
+                        language: 'pt',
+                        chapterMode: 'cenas',
+                        importedAudioName: importedName,
+                      });
+                      const ok = await copyTextSafe(pack.fullPackText);
+                      showToast(
+                        ok
+                          ? '🚀 SEO YouTube Kids copiado!'
+                          : '⚠️ Não foi possível copiar automaticamente.'
+                      );
+                    }}
+                  >
+                    🚀 Copiar SEO Kids
+                  </button>
+                </>
               )}
               <button
                 className="btn ghost"

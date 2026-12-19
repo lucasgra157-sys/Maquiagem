@@ -56,9 +56,10 @@ export const VideoExporter = {
     cfg: MakeoverConfig;
     cfgB?: MakeoverConfig;
     settings: StudioSettings;
+    fileName?: string;
     onProgress: ExportProgressFn;
   }) {
-    const { fps, dur, cfg, cfgB, settings, onProgress } = opts;
+    const { fps, dur, cfg, cfgB, settings, fileName, onProgress } = opts;
     this.busy = true;
     this.cancelled = false;
     const steps = TimelineEngine.build(cfg, dur);
@@ -74,9 +75,11 @@ export const VideoExporter = {
       if (canWC) {
         const bitrate = dur <= 60 ? 9e6 : dur <= 180 ? 6.5e6 : 4.5e6;
         const vcfg = await this.pickAvcConfig(W, H, fps, bitrate);
-        if (vcfg) return await this.webcodecs(cv, cx, vcfg, fps, dur, cfg, cfgB, settings, steps, onProgress);
+        if (vcfg) {
+          return await this.webcodecs(cv, cx, vcfg, fps, dur, cfg, cfgB, settings, steps, onProgress, fileName);
+        }
       }
-      return await this.recorder(cv, cx, fps, dur, cfg, cfgB, settings, steps, onProgress);
+      return await this.recorder(cv, cx, fps, dur, cfg, cfgB, settings, steps, onProgress, fileName);
     } finally {
       this.busy = false;
     }
@@ -92,7 +95,8 @@ export const VideoExporter = {
     cfgB: MakeoverConfig | undefined,
     settings: StudioSettings,
     steps: TimelineStep[],
-    onProgress: ExportProgressFn
+    onProgress: ExportProgressFn,
+    fileName?: string
   ) {
     const Mp4Muxer = window.Mp4Muxer!;
     const N = Math.round(dur * fps);
@@ -257,7 +261,7 @@ export const VideoExporter = {
     await new Promise((r) => setTimeout(r, 30));
     muxer.finalize();
     const blob = new Blob([target.buffer], { type: 'video/mp4' });
-    this.finish(blob, 'salao-magico-1080x1920.mp4');
+    this.finish(blob, fileName || 'salao-magico-1080x1920.mp4');
     onProgress('done', 1, 'MP4 pronto!');
     return blob;
   },
@@ -271,7 +275,8 @@ export const VideoExporter = {
     cfgB: MakeoverConfig | undefined,
     settings: StudioSettings,
     steps: TimelineStep[],
-    onProgress: ExportProgressFn
+    onProgress: ExportProgressFn,
+    fileName?: string
   ) {
     onProgress('video', 0, 'Gravação em tempo real (fallback do navegador)…');
     const stream = cv.captureStream(fps);
@@ -344,7 +349,8 @@ export const VideoExporter = {
     if (this.cancelled) throw new Error('cancelado');
     const isMp4 = mime.includes('mp4');
     const blob = new Blob(chunks, { type: mime.split(';')[0] });
-    this.finish(blob, isMp4 ? 'salao-magico-1080x1920.mp4' : 'salao-magico-1080x1920.webm');
+    const baseName = fileName ? fileName.replace(/\.(mp4|webm)$/i, '') : 'salao-magico-1080x1920';
+    this.finish(blob, isMp4 ? `${baseName}.mp4` : `${baseName}.webm`);
     onProgress('done', 1, isMp4 ? 'MP4 pronto!' : 'Vídeo WebM pronto (navegador sem WebCodecs MP4).');
     return blob;
   },
